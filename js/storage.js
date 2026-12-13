@@ -235,6 +235,7 @@ export const themeManager = {
     CUSTOM_THEME_KEY: 'monochrome-custom-theme',
 
     defaultThemes: {
+        comfort: {},
         light: {},
         dark: {},
         monochrome: {},
@@ -245,9 +246,9 @@ export const themeManager = {
 
     getTheme() {
         try {
-            return localStorage.getItem(this.STORAGE_KEY) || 'system';
+            return localStorage.getItem(this.STORAGE_KEY) || 'comfort';
         } catch (e) {
-            return 'system';
+            return 'comfort';
         }
     },
 
