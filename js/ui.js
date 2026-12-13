@@ -269,7 +269,7 @@ export class UIRenderer {
         
         const root = document.documentElement;
         const theme = root.getAttribute('data-theme');
-        const isLightMode = theme === 'light';
+        const isLightMode = theme === 'light' || theme === 'yuke';
 
         let hex = color.replace('#', '');
         // Handle shorthand hex

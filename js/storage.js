@@ -236,7 +236,7 @@ export const themeManager = {
     CUSTOM_THEME_KEY: 'monochrome-custom-theme',
 
     defaultThemes: {
-        comfort: {},
+        yuke: {},
         light: {},
         dark: {},
         monochrome: {},
@@ -247,20 +247,37 @@ export const themeManager = {
 
     getTheme() {
         try {
-            return localStorage.getItem(this.STORAGE_KEY) || 'comfort';
+            const stored = localStorage.getItem(this.STORAGE_KEY);
+            // migrate the pre-rename theme name
+            return stored === 'comfort' ? 'yuke' : (stored || 'yuke');
         } catch (e) {
-            return 'comfort';
+            return 'yuke';
         }
     },
 
     setTheme(theme) {
         localStorage.setItem(this.STORAGE_KEY, theme);
-        
+
+        // Drop any inline custom-theme variables so they cannot stick
+        // around and override the theme the user just picked.
+        const root = document.documentElement;
+        const customKeys = this.getCustomTheme() ? Object.keys(this.getCustomTheme()) : [];
+        const derivedKeys = ['card', 'card-foreground', 'input', 'ring', 'secondary-foreground', 'muted-foreground', 'primary-foreground'];
+        for (const key of [...customKeys, ...derivedKeys]) {
+            root.style.removeProperty(`--${key}`);
+        }
+
         if (theme === 'system') {
             const isDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-            document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
+            root.setAttribute('data-theme', isDark ? 'dark' : 'light');
+        } else if (theme === 'custom') {
+            // data-theme="custom" scopes the yuke overrides OUT; the custom
+            // colors themselves come from the inline variables applied here.
+            root.setAttribute('data-theme', 'custom');
+            const custom = this.getCustomTheme();
+            if (custom) this.applyCustomTheme(custom);
         } else {
-            document.documentElement.setAttribute('data-theme', theme);
+            root.setAttribute('data-theme', theme);
         }
     },
 
@@ -275,6 +292,8 @@ export const themeManager = {
 
     setCustomTheme(colors) {
         localStorage.setItem(this.CUSTOM_THEME_KEY, JSON.stringify(colors));
+        localStorage.setItem(this.STORAGE_KEY, 'custom');
+        document.documentElement.setAttribute('data-theme', 'custom');
         this.applyCustomTheme(colors);
     },
 
@@ -282,6 +301,28 @@ export const themeManager = {
         const root = document.documentElement;
         for (const [key, value] of Object.entries(colors)) {
             root.style.setProperty(`--${key}`, value);
+        }
+        // The custom palette has no card/input/ring entries, but components
+        // (player bar, inputs, buttons) read those variables - derive them
+        // from the palette so custom colors reach the whole UI.
+        const derived = {
+            'card': colors.secondary || colors.background,
+            'card-foreground': colors.foreground,
+            'input': colors.secondary || colors.background,
+            'ring': colors.primary,
+            'secondary-foreground': colors.foreground,
+            'muted-foreground': colors.foreground,
+            'primary-foreground': '#ffffff'
+        };
+        if (colors.primary && /^#[0-9a-f]{6}$/i.test(colors.primary)) {
+            const n = parseInt(colors.primary.slice(1), 16);
+            const lum = (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+            derived['primary-foreground'] = lum > 0.6 ? '#111111' : '#ffffff';
+        }
+        for (const [key, value] of Object.entries(derived)) {
+            if (value && !(key in colors)) {
+                root.style.setProperty(`--${key}`, value);
+            }
         }
     }
 };

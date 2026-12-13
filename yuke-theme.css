@@ -1,13 +1,14 @@
-/* ═══════════════════════════════════════════════════════════
-   comfort. — complete theme override
-   Drop this at the END of styles.css (or link as a second
-   stylesheet after styles.css in index.html)
-═══════════════════════════════════════════════════════════ */
+/* yuke. - theme override stylesheet
+   IMPORTANT: everything except the variable block, keyframes, selection
+   and the global font rule is scoped under [data-theme="yuke"] via CSS
+   nesting, so choosing any other theme (dark/light/ocean/...) applies
+   that theme's variables globally - sidebar, player, everything. */
 
-@import url('https://fonts.googleapis.com/css2?family=Nunito:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&family=Lora:ital,wght@0,400;0,500;1,400;1,500&display=swap');
+body {
+    font-family: 'Nunito', 'Segoe UI', system-ui, sans-serif;
+}
 
-/* ── comfort. theme variables ─────────────────────────── */
-:root[data-theme="comfort"] {
+:root[data-theme="yuke"] {
     --background:        #fdf8f3;
     --foreground:        #3d3530;
     --card:              #fff9f4;
@@ -37,6 +38,25 @@
     --spring:            cubic-bezier(0.34, 1.56, 0.64, 1);
     --ease:              cubic-bezier(0.4, 0, 0.2, 1);
 }
+
+:root[data-theme="yuke"]::selection, :root[data-theme="yuke"] ::selection {
+    background: rgba(232,130,122,0.2) !important;
+    color: var(--foreground) !important;
+}
+
+@keyframes yukePop {
+    from { opacity: 0; transform: scale(0.93) translateY(8px); }
+    to   { opacity: 1; transform: scale(1)    translateY(0); }
+}
+
+@keyframes yukeFadeIn {
+    from { opacity: 0; transform: translateY(6px); }
+    to   { opacity: 1; transform: translateY(0); }
+}
+
+:root[data-theme="yuke"] {
+/* ── yuke. theme variables ─────────────────────────── */
+
 
 /* ── Base ─────────────────────────────────────────────── */
 body {
@@ -636,7 +656,7 @@ input:checked + .slider {
     border: 1px solid var(--border) !important;
     border-radius: 20px !important;
     box-shadow: var(--shadow-xl) !important;
-    animation: comfortPop 0.28s var(--spring) both !important;
+    animation: yukePop 0.28s var(--spring) both !important;
 }
 
 #queue-modal-header {
@@ -695,7 +715,7 @@ input:checked + .slider {
     border-radius: 14px !important;
     box-shadow: var(--shadow-lg) !important;
     backdrop-filter: blur(16px) !important;
-    animation: comfortPop 0.18s var(--spring) both !important;
+    animation: yukePop 0.18s var(--spring) both !important;
 }
 
 #context-menu li {
@@ -754,7 +774,7 @@ input:checked + .slider {
 
 /* ── Page fade in ─────────────────────────────────────── */
 .page.active {
-    animation: comfortFadeIn 0.32s var(--ease) both !important;
+    animation: yukeFadeIn 0.32s var(--ease) both !important;
 }
 
 /* ── About page ───────────────────────────────────────── */
@@ -828,21 +848,12 @@ input:checked + .slider {
 ::-webkit-scrollbar-thumb:hover { background: #c8b4a8; }
 
 /* ── Selection ────────────────────────────────────────── */
-::selection {
-    background: rgba(232,130,122,0.2) !important;
-    color: var(--foreground) !important;
-}
+
 
 /* ── Keyframes ────────────────────────────────────────── */
-@keyframes comfortPop {
-    from { opacity: 0; transform: scale(0.93) translateY(8px); }
-    to   { opacity: 1; transform: scale(1)    translateY(0); }
-}
 
-@keyframes comfortFadeIn {
-    from { opacity: 0; transform: translateY(6px); }
-    to   { opacity: 1; transform: translateY(0); }
-}
+
+
 
 /* ── Responsive adjustments ───────────────────────────── */
 @media (max-width: 1024px) {
@@ -871,4 +882,5 @@ input:checked + .slider {
         padding: var(--spacing-md) !important;
         border-radius: 16px !important;
     }
+}
 }

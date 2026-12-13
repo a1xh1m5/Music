@@ -1,34 +1,40 @@
 //sw.js
-const CACHE_NAME = 'monochrome-v4';
-const IMAGE_CACHE_NAME = 'monochrome-images-v1';
+// Bump CACHE_NAME whenever cached assets change (theme/icon renames included),
+// otherwise returning visitors keep being served the old cached shell.
+const CACHE_NAME = 'yuke-v5';
+const IMAGE_CACHE_NAME = 'yuke-images-v1';
+// Relative URLs: resolved against the service worker scope, so this also
+// works when deployed under a subpath (e.g. /Music/ on GitHub Pages), where
+// root-absolute paths would 404 and fail the whole install.
 const urlsToCache = [
-    '/',
-    '/index.html',
-    '/styles.css',
-    '/js/app.js',
-    '/js/api.js',
-    '/js/player.js',
-    '/js/storage.js',
-    '/js/ui.js',
-    '/js/utils.js',
-    '/js/cache.js',
-    '/js/router.js',
-    '/js/events.js',
-    '/js/ui-interactions.js',
-    '/js/settings.js',
-    '/js/lastfm.js',
-    '/js/lyrics.js',
-    '/js/downloads.js',
-    '/manifest.json',
-    '/assets/logo.svg',
-    '/assets/appicon.png'
+    './',
+    './index.html',
+    './styles.css',
+    './yuke-theme.css',
+    './js/app.js',
+    './js/api.js',
+    './js/player.js',
+    './js/storage.js',
+    './js/ui.js',
+    './js/utils.js',
+    './js/cache.js',
+    './js/router.js',
+    './js/events.js',
+    './js/ui-interactions.js',
+    './js/settings.js',
+    './js/lastfm.js',
+    './js/lyrics.js',
+    './js/downloads.js',
+    './manifest.json',
+    './assets/logo.svg',
+    './assets/appicon.png'
 ];
 
 self.addEventListener('install', event => {
     self.skipWaiting();
     event.waitUntil(
         caches.open(CACHE_NAME)
-            .then(cache => cache.addAll(urlsToCache))
+            .then(cache => Promise.allSettled(urlsToCache.map(url => cache.add(url))))
     );
 });
 
