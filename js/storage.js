@@ -231,7 +231,8 @@ export const recentActivityManager = {
 };
 
 export const themeManager = {
-    STORAGE_KEY: 'monochrome-theme',
+    // v2: reset stale 'system'/'dark' values saved by the old broken theme defaults
+    STORAGE_KEY: 'monochrome-theme-v2',
     CUSTOM_THEME_KEY: 'monochrome-custom-theme',
 
     defaultThemes: {
