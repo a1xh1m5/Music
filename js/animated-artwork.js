@@ -214,9 +214,10 @@ export async function resolveArtistAnimatedArtwork({ artist, tidalBase } = {}) {
     if (artist.videoCover) return tidalVideoCoverUrl(artist.videoCover);
     const url = await resolveAppleArtistEditorialVideo(artist.name).catch(() => null);
     if (url) return url;
-    // Apple artist motion art carries album ISRCs only when the AMP response
-    // includes related albums; this fallback can be supplied by callers.
-    return null;
+    // If Apple editorialVideo is unavailable/CORS-blocked, use the artist's
+    // top-track ISRCs to discover a TIDAL videoCover (fluid.8spine strategy).
+    const isrcs = [...new Set((artist.tracks || []).map(track => track.isrc).filter(Boolean))];
+    return tidalAnimatedForIsrcs(isrcs, tidalBase).catch(() => null);
 }
 
 export async function playAnimatedArtwork(videoEl, url) {
