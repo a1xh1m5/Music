@@ -56,6 +56,15 @@ Monochrome is built with Vanilla JavaScript, HTML, and CSS. No build step is req
 3.  **Open in Browser**
     Navigate to `http://localhost:8000` (or whatever port your server uses).
 
+## Music sources
+
+yuke. can play from two backends, configured in **Settings → Music Sources**:
+
+- **TIDAL** — a self-hosted [binimum/hifi-api](https://github.com/binimum/hifi-api) instance (default: `https://tidal.alx12.dpdns.org`).
+- **Deezer** — a [cfw-deezer-api](https://github.com/alx12-fl/cfw-deezer-api) Cloudflare Worker (default: `https://deezer.alx12.dpdns.org`). Playback uses the `streamUrl` returned by its track endpoint directly.
+
+**Source Mode** (also in Settings) chooses: TIDAL only, Deezer only, or a chain (TIDAL → Deezer or Deezer → TIDAL). In chain mode, if the first source has no search results or a track cannot be played, the same song is resolved on the other source automatically. Both base URLs are editable there (clear the Deezer URL to disable it).
+
 ### Contributing
 
 1.  Fork the project

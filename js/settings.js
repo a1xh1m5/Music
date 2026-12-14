@@ -1,5 +1,5 @@
 //js/settings
-import { themeManager, lastFMStorage, nowPlayingSettings, lyricsSettings, backgroundSettings, trackListSettings } from './storage.js';
+import { themeManager, lastFMStorage, nowPlayingSettings, lyricsSettings, backgroundSettings, trackListSettings, sourceSettings } from './storage.js';
 
 export function initializeSettings(scrobbler, player, api, ui) {
     const lastfmConnectBtn = document.getElementById('lastfm-connect-btn');
@@ -221,48 +221,75 @@ export function initializeSettings(scrobbler, player, api, ui) {
         });
     }
 
-    // API settings
-    document.getElementById('refresh-speed-test-btn')?.addEventListener('click', async () => {
-        const btn = document.getElementById('refresh-speed-test-btn');
-        const originalText = btn.textContent;
-        btn.textContent = 'Testing...';
-        btn.disabled = true;
+    // Source settings (TIDAL Hi-Fi instance + Deezer worker + mode)
+    const sourceModeSetting = document.getElementById('source-mode-setting');
+    const tidalInstanceInput = document.getElementById('tidal-instance-input');
+    const deezerInstanceInput = document.getElementById('deezer-instance-input');
+    const sourceStatusEl = document.getElementById('source-status');
+    const refreshSourcesBtn = document.getElementById('refresh-sources-btn');
 
+    async function probeSource(label, base, path) {
+        if (!base) return `${label}: not configured`;
+        const host = base.replace(/^https?:\/\//, '');
         try {
-            await api.settings.refreshSpeedTests();
-            ui.renderApiSettings();
-            btn.textContent = 'Done!';
-            setTimeout(() => {
-                btn.textContent = originalText;
-                btn.disabled = false;
-            }, 1500);
-        } catch (error) {
-            console.error('Failed to refresh speed tests:', error);
-            btn.textContent = 'Error';
-            setTimeout(() => {
-                btn.textContent = originalText;
-                btn.disabled = false;
-            }, 1500);
+            const controller = new AbortController();
+            const timeout = setTimeout(() => controller.abort(), 6000);
+            const response = await fetch(`${base}${path}`, { signal: controller.signal, cache: 'no-store' });
+            clearTimeout(timeout);
+            return `${label} ${host}: HTTP ${response.status}`;
+        } catch {
+            return `${label} ${host}: unreachable`;
         }
-    });
+    }
 
-    document.getElementById('api-instance-list')?.addEventListener('click', async (e) => {
-        const button = e.target.closest('button');
-        if (!button) return;
+    async function updateSourceStatus() {
+        if (!sourceStatusEl) return;
+        const modeLabels = {
+            'chain-tidal-deezer': 'Chain TIDAL → Deezer',
+            'chain-deezer-tidal': 'Chain Deezer → TIDAL',
+            'tidal': 'TIDAL only',
+            'deezer': 'Deezer only'
+        };
+        sourceStatusEl.textContent = 'Checking…';
+        const [tidalStatus, deezerStatus] = await Promise.all([
+            probeSource('TIDAL', sourceSettings.getTidalBase(), '/'),
+            probeSource('Deezer', sourceSettings.getDeezerBase(), '/healthz')
+        ]);
+        sourceStatusEl.textContent = `${modeLabels[sourceSettings.getMode()]} · ${tidalStatus} · ${deezerStatus}`;
+    }
 
-        const li = button.closest('li');
-        const index = parseInt(li.dataset.index, 10);
-        const instances = await api.settings.getInstances();
-
-        if (button.classList.contains('move-up') && index > 0) {
-            [instances[index], instances[index - 1]] = [instances[index - 1], instances[index]];
-        } else if (button.classList.contains('move-down') && index < instances.length - 1) {
-            [instances[index], instances[index + 1]] = [instances[index + 1], instances[index]];
-        }
-
-        api.settings.saveInstances(instances);
+    async function onSourcesChanged() {
+        // Cached searches/tracks belong to the previous configuration
+        await api.clearCache().catch(() => {});
         ui.renderApiSettings();
-    });
+        updateSourceStatus();
+    }
+
+    if (sourceModeSetting) {
+        sourceModeSetting.value = sourceSettings.getMode();
+        sourceModeSetting.addEventListener('change', (e) => {
+            sourceSettings.setMode(e.target.value);
+            onSourcesChanged();
+        });
+    }
+    if (tidalInstanceInput) {
+        tidalInstanceInput.value = sourceSettings.getTidalBase();
+        tidalInstanceInput.addEventListener('change', (e) => {
+            sourceSettings.setTidalBase(e.target.value);
+            e.target.value = sourceSettings.getTidalBase();
+            onSourcesChanged();
+        });
+    }
+    if (deezerInstanceInput) {
+        deezerInstanceInput.value = sourceSettings.getDeezerBase();
+        deezerInstanceInput.addEventListener('change', (e) => {
+            sourceSettings.setDeezerBase(e.target.value);
+            e.target.value = sourceSettings.getDeezerBase();
+            onSourcesChanged();
+        });
+    }
+    refreshSourcesBtn?.addEventListener('click', () => updateSourceStatus());
+    updateSourceStatus();
 
     document.getElementById('clear-cache-btn')?.addEventListener('click', async () => {
         const btn = document.getElementById('clear-cache-btn');

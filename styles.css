@@ -3099,3 +3099,180 @@ input:checked + .slider::before {
         padding-top: max(1.5rem, env(titlebar-area-height, 0));
     }
 }
+
+/* ── yuke. polish layer ─────────────────────────────────────────────
+   Theme-aware finishing pass shared by every theme: all colors come
+   from the active theme's variables, so this never fights a theme
+   switch. Loaded before yuke-theme.css, whose [data-theme="yuke"]
+   rules still win inside the yuke theme. */
+
+/* Themed scrollbars */
+* {
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+}
+
+::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+}
+
+::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+    background: var(--border);
+    border-radius: 999px;
+    border: 2px solid transparent;
+    background-clip: padding-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: var(--muted-foreground);
+    background-clip: padding-box;
+}
+
+::selection {
+    background: color-mix(in srgb, var(--primary) 30%, transparent);
+}
+
+/* Visible keyboard focus everywhere */
+:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+}
+
+/* Headings */
+.section-title,
+.detail-header-info .title {
+    letter-spacing: -0.02em;
+}
+
+/* Sidebar logo mark follows the theme accent */
+.sidebar-logo svg {
+    color: var(--primary);
+    flex-shrink: 0;
+}
+
+/* Search: accent ring on focus */
+.search-bar:focus-within {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px rgba(var(--highlight-rgb), 0.25);
+}
+
+/* Cards */
+.card {
+    border-radius: calc(var(--radius) + 6px);
+    transition: transform var(--transition), background-color var(--transition), box-shadow var(--transition);
+}
+
+.card:hover {
+    box-shadow: var(--shadow-md);
+}
+
+.card-image {
+    border-radius: var(--radius);
+}
+
+/* Track rows */
+.track-item {
+    border-radius: var(--radius);
+    transition: background-color var(--transition);
+}
+
+.track-item:hover {
+    background-color: var(--secondary);
+}
+
+/* Buttons */
+.btn-primary:active,
+.btn-secondary:active {
+    transform: scale(0.97);
+}
+
+/* Now playing bar: frosted, themed */
+.now-playing-bar {
+    background-color: color-mix(in srgb, var(--card) 92%, transparent);
+    backdrop-filter: blur(14px) saturate(1.4);
+    -webkit-backdrop-filter: blur(14px) saturate(1.4);
+    box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.12);
+}
+
+/* Theme-aware sine-wave placeholder (no artwork loaded) */
+.now-playing-cover {
+    width: 56px;
+    height: 56px;
+    border-radius: var(--radius);
+    background-color: var(--secondary);
+    border: 1px solid var(--border);
+    color: var(--primary);
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    flex-shrink: 0;
+}
+
+.now-playing-cover .cover-placeholder-wave {
+    width: 72%;
+    height: 72%;
+}
+
+.now-playing-cover .cover-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.now-playing-cover.has-art {
+    border-color: transparent;
+    background-color: transparent;
+}
+
+/* Source badges (TIDAL / Deezer) */
+.source-badge {
+    display: inline-block;
+    font-size: 0.62rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    line-height: 1;
+    padding: 0.2rem 0.45rem;
+    margin-left: 0.5rem;
+    border-radius: 999px;
+    background-color: var(--secondary);
+    color: var(--muted-foreground);
+    border: 1px solid var(--border);
+    vertical-align: middle;
+    white-space: nowrap;
+}
+
+.source-badge.deezer {
+    background-color: color-mix(in srgb, var(--primary) 20%, var(--secondary));
+    color: var(--foreground);
+}
+
+.source-badge.card-badge {
+    position: absolute;
+    top: 0.5rem;
+    left: 0.5rem;
+    margin-left: 0;
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+}
+
+/* Source settings inputs */
+#source-manager input[type="url"],
+#source-manager select {
+    min-width: 300px;
+    max-width: 100%;
+}
+
+@media (max-width: 640px) {
+    #source-manager input[type="url"],
+    #source-manager select {
+        min-width: 0;
+        width: 100%;
+    }
+}

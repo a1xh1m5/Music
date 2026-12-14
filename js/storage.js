@@ -1,8 +1,74 @@
 //storage.js
+const DEFAULT_TIDAL_INSTANCE = 'https://tidal.alx12.dpdns.org';
+const DEFAULT_DEEZER_INSTANCE = 'https://deezer.alx12.dpdns.org';
+
+// Source configuration: which backend(s) to use and where they live.
+// - Tidal backend is a self-hosted binimum/hifi-api instance (default above,
+//   overridable in Settings > Sources).
+// - Deezer backend is a cfw-deezer-api worker; it must be configured by the
+//   user in Settings (empty = disabled).
+// - Mode decides priority: tidal only, deezer only, or a fallback chain.
+export const sourceSettings = {
+    MODE_KEY: 'yuke-source-mode',
+    TIDAL_KEY: 'yuke-tidal-instance',
+    DEEZER_KEY: 'yuke-deezer-instance',
+    MODES: ['chain-tidal-deezer', 'chain-deezer-tidal', 'tidal', 'deezer'],
+
+    _get(key) {
+        try { return localStorage.getItem(key); } catch { return null; }
+    },
+    _set(key, value) {
+        try { localStorage.setItem(key, value); } catch {}
+    },
+    _normalize(url) {
+        return (url || '').trim().replace(/\/+$/, '');
+    },
+
+    getMode() {
+        const mode = this._get(this.MODE_KEY);
+        return this.MODES.includes(mode) ? mode : 'chain-tidal-deezer';
+    },
+    setMode(mode) {
+        if (this.MODES.includes(mode)) this._set(this.MODE_KEY, mode);
+    },
+    // Ordered source list for the current mode: ['tidal'], ['deezer'],
+    // ['tidal','deezer'] or ['deezer','tidal'].
+    getOrder() {
+        switch (this.getMode()) {
+            case 'tidal': return ['tidal'];
+            case 'deezer': return ['deezer'];
+            case 'chain-deezer-tidal': return ['deezer', 'tidal'];
+            default: return ['tidal', 'deezer'];
+        }
+    },
+
+    getTidalBase() {
+        const stored = this._get(this.TIDAL_KEY);
+        return this._normalize(stored !== null ? stored : DEFAULT_TIDAL_INSTANCE);
+    },
+    setTidalBase(url) {
+        this._set(this.TIDAL_KEY, this._normalize(url));
+    },
+
+    getDeezerBase() {
+        const stored = this._get(this.DEEZER_KEY);
+        // unset -> the deployed worker; explicitly cleared -> disabled
+        return this._normalize(stored !== null ? stored : DEFAULT_DEEZER_INSTANCE);
+    },
+    setDeezerBase(url) {
+        this._set(this.DEEZER_KEY, this._normalize(url));
+    },
+
+    isDeezerEnabled() {
+        return this.getDeezerBase().length > 0;
+    }
+};
+
 export const apiSettings = {
-    STORAGE_KEY: 'monochrome-api-instances',
-    INSTANCES_URL: "../instances.json",
-    SPEED_TEST_CACHE_KEY: 'monochrome-instance-speeds',
+    // v3: the old key held a stale hard-coded list of dead public instances
+    STORAGE_KEY: 'yuke-api-instances-v3',
+    INSTANCES_URL: "./instances.json",
+    SPEED_TEST_CACHE_KEY: 'yuke-instance-speeds',
     SPEED_TEST_CACHE_DURATION: 1000 * 60 * 60,
     defaultInstances: [],
     instancesLoaded: false,
@@ -17,28 +83,27 @@ export const apiSettings = {
             if (!response.ok) throw new Error('Failed to fetch instances');
 
             const data = await response.json();
-            const allInstances = [];
-
-            for (const [provider, config] of Object.entries(data.api)) {
-                if (config.cors === false && Array.isArray(config.urls)) {
-                    allInstances.push(...config.urls);
+            let allInstances = [];
+            if (Array.isArray(data)) {
+                allInstances = data;
+            } else if (typeof data?.tidal === 'string') {
+                allInstances = [data.tidal];
+            } else if (Array.isArray(data?.tidal)) {
+                allInstances = data.tidal;
+            } else if (Array.isArray(data?.api)) {
+                allInstances = data.api;
+            } else if (data?.api && typeof data.api === 'object') {
+                for (const config of Object.values(data.api)) {
+                    if (Array.isArray(config?.urls)) allInstances.push(...config.urls);
                 }
             }
 
-            this.defaultInstances = allInstances;
+            this.defaultInstances = allInstances.filter(Boolean);
             this.instancesLoaded = true;
-
-            return allInstances;
+            return this.defaultInstances;
         } catch (error) {
             console.error('Failed to load instances from GitHub:', error);
-            this.defaultInstances = [
-                'https://wolf.qqdl.site',
-                'https://maus.qqdl.site',
-                'https://vogel.qqdl.site',
-                'https://katze.qqdl.site',
-                'https://hund.qqdl.site',
-                'https://tidal.401658.xyz'
-            ];
+            this.defaultInstances = [DEFAULT_TIDAL_INSTANCE];
             this.instancesLoaded = true;
             return this.defaultInstances;
         }
@@ -148,41 +213,30 @@ export const apiSettings = {
     },
 
     async getInstances() {
-        try {
-            const stored = localStorage.getItem(this.STORAGE_KEY);
-            if (stored) {
-                return JSON.parse(stored);
-            }
-
-            const instances = await this.loadInstancesFromGitHub();
-
-            const cachedSpeedTests = this.getCachedSpeedTests();
-
-            let sortedInstances;
-            if (cachedSpeedTests) {
-                sortedInstances = this.sortInstancesByCache(instances, cachedSpeedTests);
-            } else {
-                sortedInstances = await this.runSpeedTests(instances);
-            }
-
-            this.saveInstances(sortedInstances);
-
-            return sortedInstances;
-        } catch (e) {
-            const instances = await this.loadInstancesFromGitHub();
-            return instances;
+        // The TIDAL backend is the single configured Hi-Fi instance
+        // (Settings > Sources); instances.json only provides the default
+        // when the user clears the field.
+        const configured = sourceSettings.getTidalBase();
+        if (configured) {
+            return [configured];
         }
+        return this.loadInstancesFromGitHub();
     },
 
     async refreshSpeedTests() {
-        const instances = await this.loadInstancesFromGitHub();
+        const instances = await this.getInstances();
         const sortedInstances = await this.runSpeedTests(instances);
         this.saveInstances(sortedInstances);
         return sortedInstances;
     },
 
     saveInstances(instances) {
-        localStorage.setItem(this.STORAGE_KEY, JSON.stringify(instances));
+        if (Array.isArray(instances) && instances[0]) {
+            sourceSettings.setTidalBase(instances[0]);
+        }
+        try {
+            localStorage.setItem(this.STORAGE_KEY, JSON.stringify(instances));
+        } catch {}
     }
 };
 

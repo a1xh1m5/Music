@@ -464,7 +464,7 @@ async function handleDownload(track, player, api) {
             api
         );
 
-        await api.downloadTrack(track.id, quality, filename, {
+        await api.downloadTrack(track, quality, filename, {
             signal: abortController.signal,
             onProgress: (progress) => {
                 updateDownloadProgress(track.id, progress);

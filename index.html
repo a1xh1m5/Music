@@ -358,15 +358,46 @@
                     </div>
                     <button id="clear-cache-btn" class="btn-secondary">Clear Cache</button>
                 </div>
-                <div id="api-instance-manager">
+                <div id="source-manager">
                     <div class="setting-item" style="padding-bottom: 1rem; border: none;">
                         <div class="info">
-                            <span class="label">API Instances</span>
-                            <span class="description">Manage and prioritize API instances. Automatically sorted by speed.</span>
+                            <span class="label">Music Sources</span>
+                            <span class="description">TIDAL (your Hi-Fi API instance) and Deezer (cfw-deezer-api worker). In chain mode the second source is used automatically when the first has no result or a track cannot be played.</span>
                         </div>
-                        <button id="refresh-speed-test-btn" class="btn-secondary">Refresh Speed Test</button>
                     </div>
-                    <ul id="api-instance-list"></ul>
+                    <div class="setting-item">
+                        <div class="info">
+                            <span class="label">Source Mode</span>
+                            <span class="description">Which catalog to search and play from</span>
+                        </div>
+                        <select id="source-mode-setting">
+                            <option value="chain-tidal-deezer">Chain — TIDAL → Deezer</option>
+                            <option value="chain-deezer-tidal">Chain — Deezer → TIDAL</option>
+                            <option value="tidal">TIDAL only</option>
+                            <option value="deezer">Deezer only</option>
+                        </select>
+                    </div>
+                    <div class="setting-item">
+                        <div class="info">
+                            <span class="label">TIDAL API (Hi-Fi) URL</span>
+                            <span class="description">Base URL of your binimum/hifi-api instance</span>
+                        </div>
+                        <input type="url" id="tidal-instance-input" class="template-input" placeholder="https://tidal.alx12.dpdns.org" spellcheck="false">
+                    </div>
+                    <div class="setting-item">
+                        <div class="info">
+                            <span class="label">Deezer API URL</span>
+                            <span class="description">Base URL of your cfw-deezer-api worker. Leave empty to disable Deezer.</span>
+                        </div>
+                        <input type="url" id="deezer-instance-input" class="template-input" placeholder="https://deezer.alx12.dpdns.org" spellcheck="false">
+                    </div>
+                    <div class="setting-item" style="padding-top: 0.5rem;">
+                        <div class="info">
+                            <span class="label">Backend Status</span>
+                            <span class="description" id="source-status">—</span>
+                        </div>
+                        <button id="refresh-sources-btn" class="btn-secondary">Refresh Status</button>
+                    </div>
                 </div>
             </div>
         </div>
@@ -413,7 +444,10 @@
     
     <footer class="now-playing-bar">
         <div class="track-info">
-            <img src="./assets/appicon.png" alt="Current Track Cover" class="cover">
+            <div class="cover now-playing-cover" id="now-playing-cover" title="Now playing artwork" role="img" aria-label="Current track cover">
+                <svg class="cover-placeholder-wave" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M2 16 C4 10, 7 10, 9 16 C11 22, 14 22, 16 16 C18 10, 21 10, 23 16 C25 22, 28 22, 30 16" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                <img class="cover-img" alt="" hidden>
+            </div>
             <div class="details">
                 <div class="title">Select a song</div>
                 <div class="artist"></div>

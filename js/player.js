@@ -49,7 +49,7 @@ export class Player {
                 const titleEl = document.querySelector('.now-playing-bar .title');
                 const artistEl = document.querySelector('.now-playing-bar .artist');
 
-                if (coverEl) coverEl.src = this.api.getCoverUrl(track.album?.cover, '1280');
+                if (coverEl) this.setCoverArt(track.album?.cover ? this.api.getCoverUrl(track.album.cover, '1280') : null);
                 if (titleEl) titleEl.textContent = trackTitle;
                 if (artistEl) artistEl.textContent = trackArtists;
                 document.title = `${trackTitle} • ${track.artist?.name || 'Unknown'}`;
@@ -138,7 +138,7 @@ export class Player {
             if (this.preloadCache.has(track.id)) continue;
             const trackTitle = getTrackTitle(track);
             try {
-                const streamUrl = await this.api.getStreamUrl(track.id, this.quality);
+                const streamUrl = await this.api.getStreamUrl(track, this.quality);
 
                 if (this.preloadAbortController.signal.aborted) break;
 
@@ -151,6 +151,25 @@ export class Player {
                     console.debug('Failed to get stream URL for preload:', trackTitle);
                 }
             }
+        }
+    }
+
+    // The now-playing cover is a wrapper: an <img> when artwork exists,
+    // otherwise the inline sine-wave placeholder (stroke = currentColor,
+    // so it follows the active theme's --primary).
+    setCoverArt(url) {
+        const wrap = document.querySelector('.now-playing-bar .cover');
+        if (!wrap) return;
+        const img = wrap.querySelector('img');
+        if (!img) return;
+        if (url) {
+            img.src = url;
+            img.hidden = false;
+            wrap.classList.add('has-art');
+        } else {
+            img.hidden = true;
+            img.removeAttribute('src');
+            wrap.classList.remove('has-art');
         }
     }
 
@@ -168,8 +187,7 @@ export class Player {
         const trackTitle = getTrackTitle(track);
         const trackArtists = getTrackArtists(track);
 
-        document.querySelector('.now-playing-bar .cover').src =
-            this.api.getCoverUrl(track.album?.cover, '1280');
+        this.setCoverArt(track.album?.cover ? this.api.getCoverUrl(track.album.cover, '1280') : null);
         document.querySelector('.now-playing-bar .title').textContent = trackTitle;
         document.querySelector('.now-playing-bar .artist').textContent = trackArtists;
         document.title = `${trackTitle} • ${track.artist?.name || 'Unknown'}`;
@@ -183,13 +201,7 @@ export class Player {
             if (this.preloadCache.has(track.id)) {
                 streamUrl = this.preloadCache.get(track.id);
             } else {
-                const trackData = await this.api.getTrack(track.id, this.quality);
-
-                if (trackData.originalTrackUrl) {
-                    streamUrl = trackData.originalTrackUrl;
-                } else {
-                    streamUrl = this.api.extractStreamUrlFromManifest(trackData.info.manifest);
-                }
+                streamUrl = await this.api.getStreamUrl(track, this.quality);
             }
 
             this.audio.src = streamUrl;
@@ -198,6 +210,22 @@ export class Player {
             this.updateMediaSessionPlaybackState();
             this.preloadNextTracks();
         } catch (error) {
+            // The resolved URL turned out to be unplayable in-browser
+            // (e.g. encrypted Deezer CDN bytes): try the same song on
+            // the other source before giving up, once per track.
+            if (!track._fallbackTried) {
+                track._fallbackTried = true;
+                try {
+                    const fallbackUrl = await this.api.resolveFallbackUrl(track, track.source, this.quality);
+                    if (fallbackUrl) {
+                        this.audio.src = fallbackUrl;
+                        await this.audio.play();
+                        this.updateMediaSessionPlaybackState();
+                        this.preloadNextTracks();
+                        return;
+                    }
+                } catch {}
+            }
             console.error(`Could not play track: ${trackTitle}`, error);
             document.querySelector('.now-playing-bar .title').textContent = `Error: ${trackTitle}`;
             document.querySelector('.now-playing-bar .artist').textContent = error.message || 'Could not load track';

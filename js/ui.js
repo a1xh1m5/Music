@@ -36,6 +36,12 @@ export class UIRenderer {
         }
     }
 
+    createSourceBadge(source) {
+        if (!source) return '';
+        const label = source === 'deezer' ? 'Deezer' : 'Tidal';
+        return `<span class="source-badge ${source}" title="Source: ${label}">${label}</span>`;
+    }
+
     createExplicitBadge() {
         return '<span class="explicit-badge" title="Explicit">E</span>';
     }
@@ -121,6 +127,7 @@ export class UIRenderer {
                         <div class="title">
                             ${trackTitle}
                             ${explicitBadge}
+                            ${this.createSourceBadge(track.source)}
                         </div>
                         <div class="artist">${trackArtists}${yearDisplay}</div>
                     </div>
@@ -157,6 +164,7 @@ export class UIRenderer {
             <a href="#album/${album.id}" class="card">
                 <div class="card-image-wrapper">
                     <img src="${this.api.getCoverUrl(album.cover, '320')}" alt="${album.title}" class="card-image" loading="lazy">
+                    ${this.createSourceBadge(album.source).replace('class="source-badge', 'class="source-badge card-badge')}
                 </div>
                 <h3 class="card-title">${album.title} ${explicitBadge}</h3>
                 <p class="card-subtitle">${album.artist?.name ?? ''}</p>
@@ -171,6 +179,7 @@ export class UIRenderer {
             <a href="#playlist/${playlist.uuid}" class="card">
                 <div class="card-image-wrapper">
                     <img src="${this.api.getCoverUrl(imageId, '320')}" alt="${playlist.title}" class="card-image" loading="lazy">
+                    ${this.createSourceBadge(playlist.source).replace('class="source-badge', 'class="source-badge card-badge')}
                 </div>
                 <h3 class="card-title">${playlist.title}</h3>
                 <p class="card-subtitle">${playlist.numberOfTracks || 0} tracks</p>
@@ -183,6 +192,7 @@ export class UIRenderer {
             <a href="#artist/${artist.id}" class="card artist">
                 <div class="card-image-wrapper">
                     <img src="${this.api.getArtistPictureUrl(artist.picture, '320')}" alt="${artist.name}" class="card-image" loading="lazy">
+                    ${this.createSourceBadge(artist.source).replace('class="source-badge', 'class="source-badge card-badge')}
                 </div>
                 <h3 class="card-title">${artist.name}</h3>
             </a>
@@ -795,6 +805,16 @@ export class UIRenderer {
 
     renderApiSettings() {
         const container = document.getElementById('api-instance-list');
+        if (!container) {
+            // Sources are configured in Settings > Music Sources now;
+            // this only keeps the cache counter fresh.
+            const stats = this.api.getCacheStats();
+            const cacheInfo = document.getElementById('cache-info');
+            if (cacheInfo) {
+                cacheInfo.textContent = `Cache: ${stats.memoryEntries}/${stats.maxSize} entries`;
+            }
+            return;
+        }
         this.api.settings.getInstances().then(instances => {
             const cachedData = this.api.settings.getCachedSpeedTests();
             const speeds = cachedData?.speeds || {};

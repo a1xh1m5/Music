@@ -1,10 +1,4 @@
-[
-  "https://triton.squid.wtf",
-  "https://wolf.qqdl.site",
-  "https://maus.qqdl.site",
-  "https://vogel.qqdl.site",
-  "https://katze.qqdl.site",
-  "https://hund.qqdl.site",
-  "https://tidal.kinoplus.online",
-  "https://tidal-api.binimum.org"
-]
+{
+  "tidal": "https://tidal.alx12.dpdns.org",
+  "deezer": "https://deezer.alx12.dpdns.org"
+}

@@ -40,7 +40,7 @@ body {
 }
 
 :root[data-theme="yuke"]::selection, :root[data-theme="yuke"] ::selection {
-    background: rgba(232,130,122,0.2) !important;
+    background: color-mix(in srgb, var(--primary) 20%, transparent) !important;
     color: var(--foreground) !important;
 }
 
@@ -169,7 +169,7 @@ body {
 
 .search-bar:focus-within {
     border-color: var(--primary) !important;
-    box-shadow: 0 2px 20px rgba(232,130,122,0.18) !important;
+    box-shadow: 0 2px 20px color-mix(in srgb, var(--primary) 18%, transparent) !important;
 }
 
 .search-bar input {
@@ -262,7 +262,7 @@ body {
 }
 
 .track-item.playing {
-    background: linear-gradient(135deg, rgba(232,130,122,0.12), rgba(200,160,216,0.12)) !important;
+    background: linear-gradient(135deg, color-mix(in srgb, var(--primary) 12%, transparent), rgba(200,160,216,0.12)) !important;
     border-left: 3px solid var(--primary) !important;
     padding-left: calc(0.75rem - 3px) !important;
 }
@@ -295,7 +295,7 @@ body {
 
 .track-menu-btn:hover,
 .track-action-btn:hover {
-    background: rgba(232,130,122,0.12) !important;
+    background: color-mix(in srgb, var(--primary) 12%, transparent) !important;
     color: var(--primary) !important;
 }
 
@@ -361,13 +361,13 @@ body {
     color: white !important;
     border-radius: 99px !important;
     font-weight: 700 !important;
-    box-shadow: 0 4px 18px rgba(232,130,122,0.3) !important;
+    box-shadow: 0 4px 18px color-mix(in srgb, var(--primary) 30%, transparent) !important;
     transition: transform 0.2s var(--spring), box-shadow 0.2s !important;
 }
 
 .btn-primary:hover {
     transform: translateY(-2px) scale(1.03) !important;
-    box-shadow: 0 8px 28px rgba(232,130,122,0.42) !important;
+    box-shadow: 0 8px 28px color-mix(in srgb, var(--primary) 42%, transparent) !important;
 }
 
 .btn-primary:active {
@@ -469,14 +469,14 @@ body {
 .player-controls .buttons .play-pause-btn {
     background: linear-gradient(135deg, #e8827a, #d4707a) !important;
     color: white !important;
-    box-shadow: 0 4px 18px rgba(232,130,122,0.35) !important;
+    box-shadow: 0 4px 18px color-mix(in srgb, var(--primary) 35%, transparent) !important;
     border-radius: 50% !important;
     transition: transform 0.2s var(--spring), box-shadow 0.2s !important;
 }
 
 .player-controls .buttons .play-pause-btn:hover {
     transform: scale(1.12) !important;
-    box-shadow: 0 6px 24px rgba(232,130,122,0.5) !important;
+    box-shadow: 0 6px 24px color-mix(in srgb, var(--primary) 50%, transparent) !important;
     background: linear-gradient(135deg, #e8827a, #d4707a) !important;
     color: white !important;
 }
@@ -489,7 +489,7 @@ body {
 
 .player-controls .buttons button:hover {
     color: var(--primary) !important;
-    background: rgba(232,130,122,0.1) !important;
+    background: color-mix(in srgb, var(--primary) 10%, transparent) !important;
     transform: scale(1.15) !important;
     transition: transform 0.18s var(--spring) !important;
 }
@@ -522,7 +522,7 @@ body {
 .progress-bar:hover .progress-fill::after,
 .progress-bar:active .progress-fill::after {
     background: var(--primary) !important;
-    box-shadow: 0 2px 8px rgba(232,130,122,0.4) !important;
+    box-shadow: 0 2px 8px color-mix(in srgb, var(--primary) 40%, transparent) !important;
 }
 
 /* Volume bar */
@@ -547,7 +547,7 @@ body {
 
 .volume-controls button:hover {
     color: var(--primary) !important;
-    background: rgba(232,130,122,0.1) !important;
+    background: color-mix(in srgb, var(--primary) 10%, transparent) !important;
 }
 
 /* ── Settings ─────────────────────────────────────────── */
@@ -596,7 +596,7 @@ body {
 .setting-item select:focus,
 .template-input:focus {
     border-color: var(--primary) !important;
-    box-shadow: 0 0 0 3px rgba(232,130,122,0.15) !important;
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 15%, transparent) !important;
     outline: none !important;
 }
 
@@ -682,7 +682,7 @@ input:checked + .slider {
 }
 
 .queue-track-item.playing {
-    background: linear-gradient(135deg, rgba(232,130,122,0.12), rgba(200,160,216,0.1)) !important;
+    background: linear-gradient(135deg, color-mix(in srgb, var(--primary) 12%, transparent), rgba(200,160,216,0.1)) !important;
     border-left: 3px solid var(--primary) !important;
 }
 
@@ -752,7 +752,7 @@ input:checked + .slider {
 
 .synced-line.active {
     color: var(--primary) !important;
-    text-shadow: 0 0 20px rgba(232,130,122,0.3) !important;
+    text-shadow: 0 0 20px color-mix(in srgb, var(--primary) 30%, transparent) !important;
 }
 
 /* ── Karaoke ──────────────────────────────────────────── */
@@ -763,8 +763,8 @@ input:checked + .slider {
 .karaoke-line.active {
     color: var(--primary) !important;
     text-shadow:
-        0 0 30px rgba(232,130,122,0.4),
-        0 0 60px rgba(232,130,122,0.2) !important;
+        0 0 30px color-mix(in srgb, var(--primary) 40%, transparent),
+        0 0 60px color-mix(in srgb, var(--primary) 20%, transparent) !important;
 }
 
 .karaoke-title {

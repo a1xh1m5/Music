@@ -156,25 +156,21 @@ function removeDownloadTask(trackId) {
 }
 
 async function downloadTrackBlob(track, quality, api, lyricsManager = null) {
-    const lookup = await api.getTrack(track.id, quality);
-    let streamUrl;
+    const streamUrl = await api.getStreamUrl(track, quality);
 
-    if (lookup.originalTrackUrl) {
-        streamUrl = lookup.originalTrackUrl;
-    } else {
-        streamUrl = api.extractStreamUrlFromManifest(lookup.info.manifest);
-        if (!streamUrl) {
-            throw new Error('Could not resolve stream URL');
-        }
+    try {
+        const response = await fetch(streamUrl);
+        if (!response.ok) throw new Error(`Failed to fetch track: ${response.status}`);
+        return await response.blob();
+    } catch (error) {
+        // Unfetchable in-browser (e.g. encrypted Deezer CDN file):
+        // retry once with the same song resolved on the other source.
+        const fallbackUrl = await api.resolveFallbackUrl(track, track.source, quality).catch(() => null);
+        if (!fallbackUrl || fallbackUrl === streamUrl) throw error;
+        const response = await fetch(fallbackUrl);
+        if (!response.ok) throw new Error(`Failed to fetch track: ${response.status}`);
+        return await response.blob();
     }
-
-    const response = await fetch(streamUrl);
-    if (!response.ok) {
-        throw new Error(`Failed to fetch track: ${response.status}`);
-    }
-
-    const blob = await response.blob();
-    return blob;
 }
 
 function buildTrackMetadata(track, api) {
@@ -264,7 +260,7 @@ export async function downloadAlbumAsZip(album, tracks, api, quality, lyricsMana
 
                 if (lyricsManager && lyricsSettings.shouldDownloadLyrics()) {
                     try {
-                        const lyricsData = await lyricsManager.fetchLyrics(track.id);
+                        const lyricsData = await lyricsManager.fetchLyrics(track);
                         if (lyricsData) {
                             const lrcContent = lyricsManager.generateLRCContent(lyricsData, track);
                             if (lrcContent) {
@@ -346,7 +342,7 @@ export async function downloadPlaylistAsZip(playlist, tracks, api, quality, lyri
 
                 if (lyricsManager && lyricsSettings.shouldDownloadLyrics()) {
                     try {
-                        const lyricsData = await lyricsManager.fetchLyrics(track.id);
+                        const lyricsData = await lyricsManager.fetchLyrics(track);
                         if (lyricsData) {
                             const lrcContent = lyricsManager.generateLRCContent(lyricsData, track);
                             if (lrcContent) {
@@ -436,7 +432,7 @@ export async function downloadDiscography(artist, api, quality, lyricsManager = 
 
                         if (lyricsManager && lyricsSettings.shouldDownloadLyrics()) {
                             try {
-                                const lyricsData = await lyricsManager.fetchLyrics(track.id);
+                                const lyricsData = await lyricsManager.fetchLyrics(track);
                                 if (lyricsData) {
                                     const lrcContent = lyricsManager.generateLRCContent(lyricsData, track);
                                     if (lrcContent) {
@@ -563,20 +559,19 @@ export async function downloadTrackWithMetadata(track, quality, api, lyricsManag
         );
 
         // Manually fetch the stream so we can include metadata and cover in a ZIP
-        const lookup = await api.getTrack(track.id, quality);
-        let streamUrl;
+        const streamUrl = await api.getStreamUrl(track, quality);
 
-        if (lookup.originalTrackUrl) {
-            streamUrl = lookup.originalTrackUrl;
-        } else {
-            streamUrl = api.extractStreamUrlFromManifest(lookup.info.manifest);
-            if (!streamUrl) {
-                throw new Error('Could not resolve stream URL');
-            }
+        let resp;
+        try {
+            resp = await fetch(streamUrl, { signal: controller.signal, cache: 'no-store' });
+            if (!resp.ok) throw new Error(`Fetch failed: ${resp.status}`);
+        } catch (fetchError) {
+            if (fetchError.name === 'AbortError') throw fetchError;
+            const fallbackUrl = await api.resolveFallbackUrl(track, track.source, quality).catch(() => null);
+            if (!fallbackUrl || fallbackUrl === streamUrl) throw fetchError;
+            resp = await fetch(fallbackUrl, { signal: controller.signal, cache: 'no-store' });
+            if (!resp.ok) throw new Error(`Fetch failed: ${resp.status}`);
         }
-
-        const resp = await fetch(streamUrl, { signal: controller.signal, cache: 'no-store' });
-        if (!resp.ok) throw new Error(`Fetch failed: ${resp.status}`);
 
         const contentLength = resp.headers.get('Content-Length');
         const totalBytes = contentLength ? parseInt(contentLength, 10) : 0;
@@ -629,7 +624,7 @@ export async function downloadTrackWithMetadata(track, quality, api, lyricsManag
 
         if (lyricsManager && lyricsSettings.shouldDownloadLyrics()) {
             try {
-                const lyricsData = await lyricsManager.fetchLyrics(track.id);
+                const lyricsData = await lyricsManager.fetchLyrics(track);
                 if (lyricsData) {
                     const lrcContent = lyricsManager.generateLRCContent(lyricsData, track);
                     if (lrcContent) {

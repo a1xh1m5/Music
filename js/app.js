@@ -210,7 +210,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             lyricsPanel.classList.add('hidden');
             clearLyricsPanelSync(audioPlayer, lyricsPanel);
 
-            const lyricsData = await lyricsManager.fetchLyrics(player.currentTrack.id);
+            const lyricsData = await lyricsManager.fetchLyrics(player.currentTrack);
             if (lyricsData) {
                 showKaraokeView(player.currentTrack, lyricsData, audioPlayer);
             } else {
@@ -224,7 +224,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 const content = lyricsPanel.querySelector('.lyrics-content');
                 content.innerHTML = '<div class="lyrics-loading">Loading lyrics...</div>';
 
-                const lyricsData = await lyricsManager.fetchLyrics(player.currentTrack.id);
+                const lyricsData = await lyricsManager.fetchLyrics(player.currentTrack);
 
                 if (lyricsData) {
                     lyricsManager.currentLyrics = lyricsData;
@@ -298,7 +298,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 const content = lyricsPanel.querySelector('.lyrics-content');
                 content.innerHTML = '<div class="lyrics-loading">Loading lyrics...</div>';
 
-                const lyricsData = await lyricsManager.fetchLyrics(player.currentTrack.id);
+                const lyricsData = await lyricsManager.fetchLyrics(player.currentTrack);
 
                 if (lyricsData) {
                     lyricsManager.currentLyrics = lyricsData;
