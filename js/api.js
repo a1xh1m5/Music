@@ -272,6 +272,7 @@ export class LosslessAPI {
         }[kind];
 
         let result = this._emptySearchSection();
+        let lastError = null;
         for (const source of this._sourceOrder()) {
             try {
                 const res = source === 'tidal'
@@ -283,8 +284,16 @@ export class LosslessAPI {
                 }
             } catch (error) {
                 if (error?.name === 'AbortError') throw error;
+                lastError = error;
                 console.debug(`Search (${kind}) failed on ${source}:`, error);
             }
+        }
+
+        // Surface rate-limit failures instead of a misleading empty result
+        if (!result.items.length && lastError?.status === 429) {
+            const rateError = new Error('Deezer is rate-limited right now (429). Try again in a few seconds.');
+            rateError.status = 429;
+            throw rateError;
         }
 
         if (result.items.length) {

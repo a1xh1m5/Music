@@ -13,6 +13,7 @@ import { initializeUIInteractions } from './ui-interactions.js';
 import { downloadAlbumAsZip, downloadDiscography, downloadPlaylistAsZip } from './downloads.js';
 import { debounce, SVG_PLAY, SVG_PAUSE } from './utils.js';
 import { initSidePanel } from './side-panel.js';
+import { startVisualizer, stopVisualizer } from './visualizer.js';
 import { getOrCreateAmllView } from './amll-lyrics.js';
 import { initLibrary } from './library-ui.js';
 
@@ -82,7 +83,7 @@ function initializeCasting(audioPlayer, castBtn) {
 
 function initializeKeyboardShortcuts(player, audioPlayer, { sidePanel, ui } = {}) {
     document.addEventListener('keydown', (e) => {
-        if (e.target.matches('input, textarea')) return;
+        if (e.target?.matches?.('input, textarea')) return;
 
         switch(e.key.toLowerCase()) {
             case ' ':
@@ -136,8 +137,7 @@ function initializeKeyboardShortcuts(player, audioPlayer, { sidePanel, ui } = {}
                 ui?.closeFullscreenCover();
                 break;
             case 'l':
-                if (sidePanel?.isOpen() && sidePanel.getTab() === 'lyrics') sidePanel.close();
-                else sidePanel?.open('lyrics');
+                sidePanel?.toggleLyrics?.();
                 break;
         }
     });
@@ -251,7 +251,24 @@ document.addEventListener('DOMContentLoaded', async () => {
         host.innerHTML = `<div class="side-lyrics-plain">${(data.lyrics || '').split('\n').map(l => `<p>${l || '&nbsp;'}</p>`).join('')}</div>`;
     }
 
+    const fsQueueHost = document.getElementById('fs-queue-host');
+    function setFullscreenQueue(on) {
+        const queueListEl = document.getElementById('queue-list');
+        if (!fsOverlay || !fsQueueHost || !queueListEl) return;
+        fsOverlay.classList.toggle('queue-on', on);
+        document.getElementById('fs-queue-btn')?.classList.toggle('active', on);
+        if (on) {
+            fsOverlay.classList.remove('lyrics-on');
+            fsLyricsBtn?.classList.remove('active');
+            fsQueueHost.appendChild(queueListEl);
+        } else {
+            document.getElementById('side-tab-queue')?.appendChild(queueListEl);
+        }
+        window.renderQueueFunction?.();
+    }
+
     async function setFullscreenLyrics(on) {
+        if (on) setFullscreenQueue(false);
         fsOverlay?.classList.toggle('lyrics-on', on);
         fsLyricsBtn?.classList.toggle('active', on);
         if (on) await refreshFullscreenLyrics();
@@ -294,7 +311,20 @@ document.addEventListener('DOMContentLoaded', async () => {
     document.getElementById('fs-repeat-btn')?.addEventListener('click', () => document.getElementById('repeat-btn')?.click());
     document.getElementById('fs-download-btn')?.addEventListener('click', () => document.getElementById('download-current-btn')?.click());
     document.getElementById('fs-cast-btn')?.addEventListener('click', () => document.getElementById('cast-btn')?.click());
-    document.getElementById('fs-queue-btn')?.addEventListener('click', () => sidePanel.open('queue'));
+    document.getElementById('fs-queue-btn')?.addEventListener('click', () => {
+        setFullscreenQueue(!fsOverlay?.classList.contains('queue-on'));
+    });
+    document.getElementById('fs-visualizer-btn')?.addEventListener('click', () => {
+        if (!fsOverlay) return;
+        const off = fsOverlay.classList.toggle('visualizer-off');
+        document.getElementById('fs-visualizer-btn')?.classList.toggle('active', !off);
+        if (off) {
+            stopVisualizer();
+        } else {
+            const canvas = document.getElementById('fs-visualizer');
+            if (canvas) startVisualizer(canvas, audioPlayer, window.__yukeFsAccent);
+        }
+    });
     fsVolume?.addEventListener('input', (e) => {
         audioPlayer.volume = parseFloat(e.target.value);
         try { localStorage.setItem('volume', String(audioPlayer.volume)); } catch {}

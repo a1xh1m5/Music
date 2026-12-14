@@ -38,6 +38,7 @@ export function initSidePanel({ player, api, lyricsManager, audioPlayer }) {
     const open = (tab = 'queue') => {
         panel.classList.add('open');
         panel.setAttribute('aria-hidden', 'false');
+        document.body.classList.add('side-panel-open');
         scrim?.classList.add('visible');
         setTab(tab);
         if (tab === 'lyrics') refreshLyrics(player.currentTrack);
@@ -46,6 +47,7 @@ export function initSidePanel({ player, api, lyricsManager, audioPlayer }) {
     const close = () => {
         panel.classList.remove('open');
         panel.setAttribute('aria-hidden', 'true');
+        document.body.classList.remove('side-panel-open');
         scrim?.classList.remove('visible');
     };
 
@@ -60,7 +62,11 @@ export function initSidePanel({ player, api, lyricsManager, audioPlayer }) {
         }
     });
 
-    window.addEventListener('yuke:open-side-panel', (e) => open(e.detail?.tab || 'queue'));
+    window.addEventListener('yuke:open-side-panel', (e) => {
+        const tab = e.detail?.tab || 'queue';
+        if (e.detail?.toggle && isOpen() && currentTab === tab) close();
+        else open(tab);
+    });
     window.addEventListener('yuke:close-side-panel', close);
 
     async function refreshLyrics(track) {
@@ -71,7 +77,15 @@ export function initSidePanel({ player, api, lyricsManager, audioPlayer }) {
             return;
         }
         if (lyricsForTrackId === String(track.id) && lyricsManager.currentLyrics) {
-            if (lyricsView) lyricsView.start();
+            // Already fetched (e.g. in fullscreen): just (re)mount it here
+            const data = lyricsManager.currentLyrics;
+            if (data.lines?.length) {
+                try {
+                    lyricsView = await getOrCreateAmllView(lyricsHost, audioPlayer);
+                    lyricsView.setLines(data.lines);
+                    lyricsView.start();
+                } catch {}
+            }
             return;
         }
         lyricsForTrackId = String(track.id);
@@ -107,5 +121,10 @@ export function initSidePanel({ player, api, lyricsManager, audioPlayer }) {
         }
     }
 
-    return { open, close, setTab, refreshLyrics, isOpen, getTab: () => currentTab };
+    const toggleLyrics = () => {
+        if (isOpen() && currentTab === 'lyrics') close();
+        else open('lyrics');
+    };
+
+    return { open, close, setTab, refreshLyrics, isOpen, getTab: () => currentTab, toggleLyrics };
 }

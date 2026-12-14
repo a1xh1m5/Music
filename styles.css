@@ -3584,6 +3584,22 @@ input:checked + .slider::before {
         grid-template: "main" 1fr / 1fr;
     }
 
+    .sidebar {
+        position: fixed;
+        top: 0;
+        left: 0;
+        height: 100dvh;
+        width: 264px;
+        transform: translateX(-105%);
+        transition: transform 0.32s cubic-bezier(0.32, 0.72, 0, 1);
+        z-index: 2200;
+    }
+
+    .sidebar.is-open {
+        transform: translateX(0);
+        box-shadow: var(--shadow-xl);
+    }
+
     .main-header {
         margin-inline: calc(var(--spacing-md) * -1);
         padding-inline: var(--spacing-md);
@@ -4462,4 +4478,212 @@ input:checked + .slider::before {
         width: 58px;
         height: 58px;
     }
+}
+
+/* ── yuke. layout v5: grid alignment, body-state adaptation, viz ── */
+
+/* Track rows are a 5-column grid: # / info / album / duration / actions */
+.track-item {
+    grid-template-columns: 40px minmax(0, 1fr) minmax(0, 230px) 52px auto;
+}
+
+.track-list-header {
+    grid-template-columns: 40px minmax(0, 1fr) minmax(0, 230px) 52px;
+    padding-left: 0.8rem;
+    padding-right: calc(0.8rem + 40px); /* leave room for the actions column */
+}
+
+.track-list-header-album {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.track-list-header .duration-header {
+    text-align: right;
+}
+
+@media (max-width: 1150px) {
+    .track-item {
+        grid-template-columns: 40px minmax(0, 1fr) 52px auto;
+    }
+
+    .track-list-header {
+        grid-template-columns: 40px minmax(0, 1fr) 52px;
+    }
+
+    .track-list-header-album {
+        display: none;
+    }
+}
+
+/* Search single-scroll sections */
+.search-section {
+    margin-bottom: 2.2rem;
+}
+
+.search-section-title {
+    font-size: 1.05rem;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    margin-bottom: 0.7rem;
+}
+
+/* Mini-player hides while the fullscreen player is open */
+.now-playing-bar {
+    transition: transform 0.38s cubic-bezier(0.32, 0.72, 0, 1), opacity 0.3s ease, right 0.35s cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+body.fullscreen-open .now-playing-bar {
+    transform: translateY(calc(100% + 24px));
+    opacity: 0;
+    pointer-events: none;
+}
+
+/* Side panel open: content stays usable, mini-player shrinks aside */
+@media (min-width: 861px) {
+    body.side-panel-open .main-content {
+        padding-right: calc(min(430px, 92vw) + var(--spacing-xl));
+    }
+
+    body.side-panel-open .now-playing-bar {
+        right: calc(min(430px, 92vw) + 26px);
+    }
+}
+
+@media (max-width: 860px) {
+    body.side-panel-open .now-playing-bar {
+        opacity: 0;
+        pointer-events: none;
+        transform: translateY(calc(100% + 20px));
+    }
+}
+
+/* Mini-player animated cover video */
+.now-playing-cover {
+    position: relative;
+}
+
+.cover-video {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    border-radius: inherit;
+}
+
+.now-playing-cover.has-video .cover-img {
+    opacity: 0;
+}
+
+/* Fullscreen queue lives where lyrics go */
+.fs-queue-host {
+    display: none;
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+}
+
+#fullscreen-cover-overlay.queue-on .fs-queue-host {
+    display: block;
+}
+
+#fullscreen-cover-overlay.queue-on .fs-info,
+#fullscreen-cover-overlay.queue-on .fs-lyrics-host {
+    display: none;
+}
+
+.fs-queue-host #queue-list {
+    padding: 0.4rem;
+}
+
+/* Visualizer canvas behind fullscreen content */
+#fs-visualizer {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 0;
+    pointer-events: none;
+    opacity: 0.55;
+}
+
+.fs-info,
+.fs-transport,
+.fs-volume-row,
+.fs-actions {
+    text-shadow: 0 1px 14px rgba(0, 0, 0, 0.35);
+}
+
+.fs-player {
+    position: relative;
+    z-index: 1;
+}
+
+#fullscreen-cover-overlay.visualizer-off #fs-visualizer {
+    display: none;
+}
+
+/* Mobile fullscreen: pull content down, don't duplicate artwork */
+@media (max-width: 767px) {
+    .fs-player {
+        padding-top: max(1.6rem, env(safe-area-inset-top));
+    }
+
+    .fs-mobile-head {
+        display: none;
+    }
+
+    #fullscreen-cover-overlay.lyrics-on .fs-mobile-head {
+        display: flex;
+    }
+}
+
+/* AMLL host sizing inside side panel / fullscreen */
+.amll-host {
+    overflow: hidden;
+}
+
+.amll-host > * {
+    height: 100%;
+}
+
+.amll-host [data-amll-role="line-wrapper"] {
+    cursor: pointer;
+}
+
+.side-lyrics-host-fix {
+    flex: 1;
+    min-height: 0;
+}
+
+/* Page + overlay entrance animations */
+@keyframes yukePageIn {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+.page.active {
+    animation: yukePageIn 0.35s cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+@keyframes yukeFsIn {
+    from { opacity: 0; transform: scale(0.97) translateY(10px); }
+    to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+.fs-player {
+    animation: yukeFsIn 0.38s cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.detail-header-image,
+.card-image,
+.track-item-cover {
+    transition: transform 0.35s cubic-bezier(0.32, 0.72, 0, 1), opacity 0.3s ease;
+}
+
+.card:hover .card-image {
+    transform: scale(1.04);
 }

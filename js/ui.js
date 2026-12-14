@@ -1,7 +1,8 @@
 //js/ui.js
 import { SVG_PLAY, SVG_DOWNLOAD, SVG_MENU, formatTime, createPlaceholder, trackDataStore, hasExplicitContent, getTrackArtists, getTrackTitle, calculateTotalDuration, formatDuration } from './utils.js';
-import { recentActivityManager, backgroundSettings, trackListSettings } from './storage.js';
-import { tidalVideoCoverUrl, resolveAppleEditorialVideo, playAnimatedArtwork, stopAnimatedArtwork } from './animated-artwork.js';
+import { recentActivityManager, backgroundSettings, trackListSettings, sourceSettings } from './storage.js';
+import { tidalVideoCoverUrl, resolveAppleEditorialVideo, resolveAnimatedArtwork, playAnimatedArtwork, stopAnimatedArtwork } from './animated-artwork.js';
+import { startVisualizer, stopVisualizer } from './visualizer.js';
 import { LibraryStore, LIBRARY_PLAYLIST_PREFIX } from './library.js';
 
 export class UIRenderer {
@@ -416,14 +417,16 @@ export class UIRenderer {
         overlay.style.setProperty('--bg-image', `url('${coverUrl}')`);
         this.applyAlbumAccent(track.album || {}, overlay, coverUrl);
 
-        // Animated artwork: TIDAL videoCover MP4, else Apple editorialVideo
+        // Animated artwork: TIDAL videoCover -> Apple editorialVideo ->
+        // ISRC-matched TIDAL animated artwork (see animated-artwork.js)
         const videoEl = document.getElementById('fs-video-cover');
         stopAnimatedArtwork(videoEl);
-        const animatedUrl = track.album?.videoCover ? tidalVideoCoverUrl(track.album.videoCover) : null;
-        if (animatedUrl) {
-            playAnimatedArtwork(videoEl, animatedUrl).catch(() => {});
-        } else if (track.album?.title && track.album?.id) {
-            resolveAppleEditorialVideo(track.artist?.name, track.album.title)
+        if (track.album) {
+            resolveAnimatedArtwork({
+                album: track.album,
+                tracks: [track],
+                tidalBase: sourceSettings.getTidalBase()
+            })
                 .then(url => {
                     const currentOverlay = document.getElementById('fullscreen-cover-overlay');
                     if (url && currentOverlay && currentOverlay.style.display !== 'none') {
@@ -435,12 +438,32 @@ export class UIRenderer {
         }
 
         overlay.style.display = 'flex';
+        document.body.classList.add('fullscreen-open');
+
+        const vizCanvas = document.getElementById('fs-visualizer');
+        if (vizCanvas && !overlay.classList.contains('visualizer-off') && this.player?.audio) {
+            const accent = track.album?.vibrantColor || null;
+            window.__yukeFsAccent = accent;
+            startVisualizer(vizCanvas, this.player.audio, accent);
+        }
     }
 
     closeFullscreenCover() {
         const overlay = document.getElementById('fullscreen-cover-overlay');
         stopAnimatedArtwork(document.getElementById('fs-video-cover'));
-        if (overlay) overlay.style.display = 'none';
+        stopVisualizer();
+        // Move the queue list back to the side panel if it was hosted here
+        const queueList = document.getElementById('queue-list');
+        const sideSection = document.getElementById('side-tab-queue');
+        if (queueList && sideSection && queueList.parentElement !== sideSection) {
+            sideSection.appendChild(queueList);
+            window.renderQueueFunction?.();
+        }
+        document.body.classList.remove('fullscreen-open');
+        if (overlay) {
+            overlay.classList.remove('lyrics-on', 'queue-on');
+            overlay.style.display = 'none';
+        }
     }
 
     get isFullscreenOpen() {
@@ -653,10 +676,16 @@ export class UIRenderer {
                 finalAlbums = Array.from(albumMap.values());
             }
 
+            // Single-scroll results: 10 songs, then artists, playlists, albums
+            finalTracks = finalTracks.slice(0, 10);
+            finalArtists = finalArtists.slice(0, 5);
+            finalPlaylists = finalPlaylists.slice(0, 5);
+            finalAlbums = finalAlbums.slice(0, 8);
+
             if (finalTracks.length) {
                 this.renderListWithTracks(tracksContainer, finalTracks, true);
             } else {
-                tracksContainer.innerHTML = createPlaceholder('No tracks found.');
+                tracksContainer.innerHTML = createPlaceholder('No songs found.');
             }
 
             artistsContainer.innerHTML = finalArtists.length
@@ -745,13 +774,14 @@ export class UIRenderer {
         });
     }
 
-    async playAlbumAnimatedArtwork(album) {
+    async playAlbumAnimatedArtwork(album, tracks = []) {
         const videoEl = document.getElementById('album-video-cover');
         if (!videoEl || !album) return;
-        let url = album.videoCover ? tidalVideoCoverUrl(album.videoCover) : null;
-        if (!url) {
-            url = await resolveAppleEditorialVideo(album.artist?.name, album.title).catch(() => null);
-        }
+        const url = await resolveAnimatedArtwork({
+            album,
+            tracks,
+            tidalBase: sourceSettings.getTidalBase()
+        }).catch(() => null);
         if (!url) return;
         const started = await playAnimatedArtwork(videoEl, url);
         if (started) {
@@ -783,6 +813,7 @@ export class UIRenderer {
             <div class="track-list-header">
                 <span style="width: 40px; text-align: center;">#</span>
                 <span>Title</span>
+                <span class="track-list-header-album">Album</span>
                 <span class="duration-header">Duration</span>
             </div>
             ${this.createSkeletonTracks(10, false)}
@@ -804,7 +835,7 @@ export class UIRenderer {
             }
 
             this.applyAlbumAccent(album, document.getElementById('page-album'), coverUrl);
-            this.playAlbumAnimatedArtwork(album);
+            this.playAlbumAnimatedArtwork(album, tracks);
 
             const explicitBadge = hasExplicitContent(album) ? this.createExplicitBadge() : '';
             titleEl.innerHTML = `${album.title} ${explicitBadge}`;
@@ -837,7 +868,8 @@ export class UIRenderer {
                 <div class="track-list-header">
                     <span style="width: 40px; text-align: center;">#</span>
                     <span>Title</span>
-                    <span class="duration-header">Duration</span>
+                    <span class="track-list-header-album">Album</span>
+                <span class="duration-header">Duration</span>
                 </div>
             `;
 
@@ -934,6 +966,7 @@ export class UIRenderer {
             <div class="track-list-header">
                 <span style="width: 40px; text-align: center;">#</span>
                 <span>Title</span>
+                <span class="track-list-header-album">Album</span>
                 <span class="duration-header">Duration</span>
             </div>
             ${this.createSkeletonTracks(10, true)}
@@ -976,7 +1009,8 @@ export class UIRenderer {
                 <div class="track-list-header">
                     <span style="width: 40px; text-align: center;">#</span>
                     <span>Title</span>
-                    <span class="duration-header">Duration</span>
+                    <span class="track-list-header-album">Album</span>
+                <span class="duration-header">Duration</span>
                 </div>
             `;
 

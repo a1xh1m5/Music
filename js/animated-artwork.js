@@ -19,9 +19,10 @@ function normalizeName(value) {
     return String(value || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 }
 
-const EDITORIAL_CACHE_KEY = 'yuke-editorial-cache-v1';
+const EDITORIAL_CACHE_KEY = 'yuke-editorial-cache-v2';
 const TOKEN_CACHE_KEY = 'yuke-amp-token-v1';
-const TOKEN_BOOTSTRAP_URL = 'https://music.apple.com/us/album/1693323844';
+const TOKEN_BOOTSTRAP_URL = 'https://music.apple.com/us/browse';
+const ISRC_RESOLVER_BASE = 'https://isrc.xander12.workers.dev/resolve/';
 
 function readJson(key) {
     try {
@@ -47,6 +48,21 @@ async function getAmpWebToken() {
     if (scriptIndex < 0) throw new Error('Apple Music bundle not found');
     const scriptPath = pageText.slice(scriptIndex, pageText.indexOf('"', scriptIndex));
     const jsText = await (await fetch(`https://music.apple.com${scriptPath}`)).text();
+
+    // fluid.8spine pattern first (token immediately followed by a quote),
+    // then the generic JWT scan filtered by iss === 'AMPWebPlay'.
+    const fluidMatch = jsText.match(/eyJ(?:hbGc|0eXAi)[^"]+"/);
+    if (fluidMatch) {
+        const token = fluidMatch[0].replace(/"$/, '');
+        try {
+            const payloadPart = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+            const payload = JSON.parse(atob(payloadPart));
+            if (payload.iss === 'AMPWebPlay') {
+                writeJson(TOKEN_CACHE_KEY, { token, exp: payload.exp || 0 });
+                return token;
+            }
+        } catch {}
+    }
 
     const tokenPattern = /eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g;
     for (const match of jsText.matchAll(tokenPattern)) {
@@ -74,7 +90,7 @@ async function findAppleAlbumId(artistName, albumTitle) {
     const match = results.find(r =>
         normalizeName(r.collectionName) === wanted &&
         (!wantedArtist || normalizeName(r.artistName) === wantedArtist)
-    ) || results.find(r => normalizeName(r.collectionName) === wanted) || results[0];
+    ) || results.find(r => normalizeName(r.collectionName) === wanted) || null;
     return match?.collectionId || null;
 }
 
@@ -98,8 +114,8 @@ export async function resolveAppleEditorialVideo(artistName, albumTitle) {
             if (response.ok) {
                 const payload = await response.json();
                 const editorial = payload?.data?.[0]?.attributes?.editorialVideo;
-                url = editorial?.motionSquareVideo1x1?.video
-                    || editorial?.motionDetailSquare?.video
+                url = editorial?.motionDetailSquare?.video
+                    || editorial?.motionSquareVideo1x1?.video
                     || null;
             }
         }
@@ -158,4 +174,78 @@ export function stopAnimatedArtwork(videoEl, { keepHidden = true } = {}) {
     videoEl.removeAttribute('src');
     try { videoEl.load(); } catch {}
     if (keepHidden) videoEl.hidden = true;
+}
+
+// ISRC-matched TIDAL fallback (the fluid.8spine flow): resolve track
+// ISRCs to TIDAL track ids via the ISRC resolver worker, then read each
+// candidate's videoCover from the configured TIDAL instance /info/.
+async function tidalAnimatedForIsrcs(isrcs, tidalBase) {
+    if (!tidalBase || !isrcs?.length) return null;
+
+    const candidateIds = [];
+    for (const isrc of isrcs.slice(0, 3)) {
+        try {
+            const response = await fetch(`${ISRC_RESOLVER_BASE}${encodeURIComponent(isrc)}`);
+            if (!response.ok) continue;
+            const payload = await response.json();
+            const matches = payload?.tidal?.matches || [];
+            for (const match of matches.slice(0, 3)) {
+                if (match?.id !== undefined && match.id !== null && !candidateIds.includes(String(match.id))) {
+                    candidateIds.push(String(match.id));
+                }
+            }
+        } catch {}
+    }
+
+    for (let start = 0; start < candidateIds.length; start += 3) {
+        const batch = candidateIds.slice(start, start + 3);
+        const urls = await Promise.all(batch.map(async (trackId) => {
+            try {
+                const response = await fetch(`${tidalBase}/info/?id=${encodeURIComponent(trackId)}`);
+                if (!response.ok) return null;
+                const json = await response.json();
+                let root = json;
+                for (let i = 0; i < 3 && root && typeof root === 'object' && 'data' in root; i++) root = root.data;
+                const uuid = root?.album?.videoCover || root?.videoCover || null;
+                return uuid ? tidalVideoCoverUrl(uuid) : null;
+            } catch {
+                return null;
+            }
+        }));
+        const found = urls.find(Boolean);
+        if (found) return found;
+    }
+    return null;
+}
+
+// Unified resolver: TIDAL videoCover first, then Apple editorialVideo,
+// then ISRC-matched TIDAL animated artwork (for Deezer/Apple albums).
+// Results are cached per album for 30 minutes.
+export async function resolveAnimatedArtwork({ album, tracks, tidalBase } = {}) {
+    if (!album) return null;
+
+    if (album.videoCover) {
+        return tidalVideoCoverUrl(album.videoCover);
+    }
+
+    const artistName = album.artist?.name || album.artists?.[0]?.name || '';
+    const cacheKey = `anim:${normalizeName(artistName)}|${normalizeName(album.title)}`;
+    const cache = readJson(EDITORIAL_CACHE_KEY) || {};
+    const cached = cache[cacheKey];
+    if (cached && cached.exp > Date.now()) return cached.url || null;
+
+    let url = await resolveAppleEditorialVideo(artistName, album.title).catch(() => null);
+
+    if (!url) {
+        const isrcs = [...new Set((tracks || []).map(t => t.isrc).filter(Boolean))];
+        if (isrcs.length) {
+            url = await tidalAnimatedForIsrcs(isrcs, tidalBase).catch(() => null);
+        }
+    }
+
+    cache[cacheKey] = { url, exp: Date.now() + 30 * 60 * 1000 };
+    const keys = Object.keys(cache);
+    if (keys.length > 80) delete cache[keys[0]];
+    writeJson(EDITORIAL_CACHE_KEY, cache);
+    return url;
 }

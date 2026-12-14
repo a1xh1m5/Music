@@ -151,9 +151,34 @@ export class AmllLyricsView {
         audio.addEventListener('pause', this._onPause);
         audio.addEventListener('seeked', this._onSeeked);
         this._tick = this._tick.bind(this);
+        this.lines = [];
+        // Click a lyric line to seek to it. AMLL virtualizes wrappers, so
+        // DOM order does not map to lyric index - match by line text
+        // (choosing the candidate closest to the current position).
+        this._onHostClick = (e) => {
+            const wrapper = e.target.closest?.('[data-amll-role="line-wrapper"]');
+            if (!wrapper || !this.lines.length) return;
+            const normalize = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+            const clickedText = normalize(wrapper.innerText || wrapper.textContent);
+            if (!clickedText) return;
+            const nowMs = this.audio.currentTime * 1000;
+            let best = null;
+            for (const line of this.lines) {
+                const lineText = normalize(line.words.map(w => w.word).join(''));
+                if (lineText && (lineText === clickedText || clickedText.startsWith(lineText) || lineText.startsWith(clickedText))) {
+                    if (!best || Math.abs(line.startTime - nowMs) < Math.abs(best.startTime - nowMs)) best = line;
+                }
+            }
+            if (best && isFinite(best.startTime)) {
+                this.audio.currentTime = Math.max(0, best.startTime / 1000);
+                this.audio.play?.().catch(() => {});
+            }
+        };
+        host.addEventListener('click', this._onHostClick);
     }
 
     setLines(lines) {
+        this.lines = lines || [];
         if (typeof this.player.setLyricLines === 'function') {
             this.player.setLyricLines(lines || [], Math.round(this.audio.currentTime * 1000));
         }
@@ -191,6 +216,7 @@ export class AmllLyricsView {
         this.audio.removeEventListener('play', this._onPlay);
         this.audio.removeEventListener('pause', this._onPause);
         this.audio.removeEventListener('seeked', this._onSeeked);
+        this.host.removeEventListener('click', this._onHostClick);
         try { this.player.destroy?.(); } catch {}
         this.element.remove();
     }

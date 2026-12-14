@@ -103,7 +103,9 @@ async function deezerFetch(base, path, options = {}) {
     const url = `${base}${path}`;
     const response = await fetch(url, { signal: options.signal });
     if (!response.ok) {
-        throw new Error(`Deezer request failed with status ${response.status} (${path})`);
+        const error = new Error(`Deezer request failed with status ${response.status} (${path})`);
+        error.status = response.status;
+        throw error;
     }
     return response.json();
 }
@@ -126,11 +128,23 @@ const SEARCH_TYPES = {
 
 export async function searchDeezer(base, kind, query, options = {}) {
     const type = SEARCH_TYPES[kind];
-    const data = await deezerFetch(
-        base,
-        `/v2/search?q=${encodeURIComponent(query)}&type=${type}&limit=25`,
-        options
-    );
+    let data;
+    try {
+        data = await deezerFetch(
+            base,
+            `/v2/search?q=${encodeURIComponent(query)}&type=${type}&limit=25`,
+            options
+        );
+    } catch (error) {
+        if (error?.name === 'AbortError') throw error;
+        // Pipe (v2) is aggressively rate-limited; the gw-light (v1)
+        // search goes through a different upstream path - try it next.
+        data = await deezerFetch(
+            base,
+            `/v1/search?q=${encodeURIComponent(query)}&type=${type}&limit=25`,
+            options
+        );
+    }
     const rawItems = data?.data?.[kind] || [];
     const normalize = kind === 'tracks' ? normalizeDeezerTrack
         : kind === 'albums' ? normalizeDeezerAlbum

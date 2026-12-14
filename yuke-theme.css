@@ -860,10 +860,11 @@ input:checked + .slider {
     }
 }
 
-@media (max-width: 768px) {
+@media (max-width: 860px) {
     .app-container {
         grid-template:
             "main" 1fr / 1fr !important;
+        grid-template-columns: 1fr !important;
     }
 
     .sidebar {

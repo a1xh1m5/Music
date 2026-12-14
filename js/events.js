@@ -76,7 +76,7 @@ export function initializePlayerEvents(player, audioPlayer, scrobbler) {
 
     playPauseBtn.addEventListener('click', () => player.handlePlayPause());
     document.getElementById('lyrics-btn')?.addEventListener('click', () => {
-        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'l', bubbles: true }));
+        window.dispatchEvent(new CustomEvent('yuke:open-side-panel', { detail: { tab: 'lyrics', toggle: true } }));
     });
     nextBtn.addEventListener('click', () => player.playNext());
     prevBtn.addEventListener('click', () => player.playPrev());

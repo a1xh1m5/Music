@@ -1,6 +1,7 @@
 //js/player.js
 import { REPEAT_MODE, formatTime, getTrackArtists, getTrackTitle} from './utils.js';
-import { queueManager } from './storage.js';
+import { queueManager, sourceSettings } from './storage.js';
+import { tidalVideoCoverUrl, resolveAnimatedArtwork, playAnimatedArtwork, stopAnimatedArtwork } from './animated-artwork.js';
 
 export class Player {
     constructor(audioElement, api, quality = 'LOSSLESS') {
@@ -51,7 +52,7 @@ export class Player {
                 const titleEl = document.querySelector('.now-playing-bar .title');
                 const artistEl = document.querySelector('.now-playing-bar .artist');
 
-                if (coverEl) this.setCoverArt(track.album?.cover ? this.api.getCoverUrl(track.album.cover, '1280') : null);
+                if (coverEl) this.setCoverArt(track.album?.cover ? this.api.getCoverUrl(track.album.cover, '1280') : null, track);
                 if (titleEl) titleEl.textContent = trackTitle;
                 if (artistEl) artistEl.textContent = trackArtists;
                 document.title = `${trackTitle} • ${track.artist?.name || 'Unknown'}`;
@@ -164,10 +165,13 @@ export class Player {
     // The now-playing cover is a wrapper: an <img> when artwork exists,
     // otherwise the inline sine-wave placeholder (stroke = currentColor,
     // so it follows the active theme's --primary).
-    setCoverArt(url) {
+    setCoverArt(url, track = null) {
         const wrap = document.querySelector('.now-playing-bar .cover');
         if (!wrap) return;
         const img = wrap.querySelector('img');
+        const videoEl = wrap.querySelector('.cover-video');
+        if (videoEl) stopAnimatedArtwork(videoEl);
+        wrap.classList.remove('has-video');
         if (!img) return;
         if (url) {
             img.src = url;
@@ -177,6 +181,29 @@ export class Player {
             img.hidden = true;
             img.removeAttribute('src');
             wrap.classList.remove('has-art');
+        }
+
+        // Animated artwork in the mini-player when the album has any
+        const trackForArt = track || this.currentTrack;
+        if (videoEl && trackForArt?.album) {
+            const album = trackForArt.album;
+            const directUrl = album.videoCover ? tidalVideoCoverUrl(album.videoCover) : null;
+            const startVideo = async (videoUrl) => {
+                if (!videoUrl || this.currentTrack !== trackForArt) return;
+                const started = await playAnimatedArtwork(videoEl, videoUrl).catch(() => false);
+                if (started && this.currentTrack === trackForArt) {
+                    wrap.classList.add('has-video');
+                }
+            };
+            if (directUrl) {
+                startVideo(directUrl);
+            } else {
+                resolveAnimatedArtwork({
+                    album,
+                    tracks: [trackForArt],
+                    tidalBase: sourceSettings.getTidalBase()
+                }).then(startVideo).catch(() => {});
+            }
         }
     }
 
@@ -278,7 +305,7 @@ export class Player {
         const trackTitle = getTrackTitle(track);
         const trackArtists = getTrackArtists(track);
 
-        this.setCoverArt(track.album?.cover ? this.api.getCoverUrl(track.album.cover, '1280') : null);
+        this.setCoverArt(track.album?.cover ? this.api.getCoverUrl(track.album.cover, '1280') : null, track);
         document.querySelector('.now-playing-bar .title').textContent = trackTitle;
         document.querySelector('.now-playing-bar .artist').textContent = trackArtists;
         document.title = `${trackTitle} • ${track.artist?.name || 'Unknown'}`;
@@ -381,10 +408,12 @@ export class Player {
     }
 
     handlePlayPause() {
-        if (!this.audio.src || this.audio.error) {
-            if (this.currentTrack) {
-                this.playTrackFromQueue();
-            }
+        if (!this.currentTrack) return;
+        // With Shaka/MSE attached, audio.src is empty even while playing,
+        // so infer "has media" from the Shaka attachment / readyState.
+        const hasMedia = this.shakaAttached || !!this.audio.src || this.audio.readyState > 0;
+        if (!hasMedia || (this.audio.error && !this.shakaAttached)) {
+            this.playTrackFromQueue();
             return;
         }
 
