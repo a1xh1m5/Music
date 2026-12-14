@@ -3,7 +3,7 @@ import { RATE_LIMIT_ERROR_MESSAGE, deriveTrackQuality, delay, getTrackTitle, get
 import { APICache } from './cache.js';
 import { sourceSettings } from './storage.js';
 import {
-    isDeezerId, deezerRawId, searchDeezer, getDeezerAlbum, getDeezerArtist,
+    isDeezerId, deezerRawId, searchDeezer, searchDeezerAll, getDeezerAlbum, getDeezerArtist,
     getDeezerPlaylist, getDeezerTrackDetail, findDeezerStreamUrl
 } from './deezer.js';
 import { decryptDeezerStreamUrlToBlob } from './deezer-decrypt.js';
@@ -246,6 +246,10 @@ export class LosslessAPI {
         }
     }
 
+    _sourceCacheIdentity() {
+        return `${sourceSettings.getMode()}|T:${sourceSettings.getTidalBase()}|D:${sourceSettings.getDeezerBase()}`;
+    }
+
     _emptySearchSection() {
         return { items: [], limit: 0, offset: 0, totalNumberOfItems: 0 };
     }
@@ -259,8 +263,7 @@ export class LosslessAPI {
     }
 
     async _searchChained(kind, query, options = {}) {
-        const mode = sourceSettings.getMode();
-        const cacheKey = `${kind}:${mode}`;
+        const cacheKey = `${kind}:${this._sourceCacheIdentity()}`;
         const cached = await this.cache.get(`search_${kind}`, cacheKey + ':' + query);
         if (cached) return cached;
 
@@ -302,6 +305,39 @@ export class LosslessAPI {
         return result;
     }
 
+    async searchAll(query, options = {}) {
+        const cacheKey = `${this._sourceCacheIdentity()}:${query}`;
+        const cached = await this.cache.get('search_all', cacheKey);
+        if (cached) return cached;
+        let lastError = null;
+        for (const source of this._sourceOrder()) {
+            try {
+                let result;
+                if (source === 'deezer') {
+                    result = await searchDeezerAll(sourceSettings.getDeezerBase(), query, options);
+                } else {
+                    const [tracks, artists, albums, playlists] = await Promise.all([
+                        this._searchTracksTidal(query, options),
+                        this._searchArtistsTidal(query, options),
+                        this._searchAlbumsTidal(query, options),
+                        this._searchPlaylistsTidal(query, options)
+                    ]);
+                    result = { tracks, artists, albums, playlists };
+                }
+                const hasResults = Object.values(result).some(section => section?.items?.length);
+                if (hasResults) {
+                    await this.cache.set('search_all', cacheKey, result);
+                    return result;
+                }
+            } catch (error) {
+                if (error?.name === 'AbortError') throw error;
+                lastError = error;
+            }
+        }
+        if (lastError?.status === 429) throw lastError;
+        return { tracks: this._emptySearchSection(), artists: this._emptySearchSection(), albums: this._emptySearchSection(), playlists: this._emptySearchSection() };
+    }
+
     async searchTracks(query, options = {}) {
         return this._searchChained('tracks', query, options);
     }
@@ -319,7 +355,8 @@ export class LosslessAPI {
     }
 
     async _searchTracksTidal(query, options = {}) {
-        const cached = await this.cache.get('search_tracks_tidal', query);
+        const cacheQuery = `${sourceSettings.getTidalBase()}|${query}`;
+        const cached = await this.cache.get('search_tracks_tidal', cacheQuery);
         if (cached) return cached;
 
         try {
@@ -331,7 +368,7 @@ export class LosslessAPI {
                 items: normalized.items.map(t => this.prepareTrack(t))
             };
 
-            if (result.items.length) await this.cache.set('search_tracks_tidal', query, result);
+            if (result.items.length) await this.cache.set('search_tracks_tidal', cacheQuery, result);
             return result;
         } catch (error) {
             if (error.name === 'AbortError') throw error;
@@ -341,7 +378,8 @@ export class LosslessAPI {
     }
 
     async _searchArtistsTidal(query, options = {}) {
-        const cached = await this.cache.get('search_artists_tidal', query);
+        const cacheQuery = `${sourceSettings.getTidalBase()}|${query}`;
+        const cached = await this.cache.get('search_artists_tidal', cacheQuery);
         if (cached) return cached;
 
         try {
@@ -353,7 +391,7 @@ export class LosslessAPI {
                 items: normalized.items.map(a => this.prepareArtist(a))
             };
 
-            if (result.items.length) await this.cache.set('search_artists_tidal', query, result);
+            if (result.items.length) await this.cache.set('search_artists_tidal', cacheQuery, result);
             return result;
         } catch (error) {
             if (error.name === 'AbortError') throw error;
@@ -363,7 +401,8 @@ export class LosslessAPI {
     }
 
     async _searchAlbumsTidal(query, options = {}) {
-        const cached = await this.cache.get('search_albums_tidal', query);
+        const cacheQuery = `${sourceSettings.getTidalBase()}|${query}`;
+        const cached = await this.cache.get('search_albums_tidal', cacheQuery);
         if (cached) return cached;
 
         try {
@@ -375,7 +414,7 @@ export class LosslessAPI {
                 items: normalized.items.map(a => this.prepareAlbum(a))
             };
 
-            if (result.items.length) await this.cache.set('search_albums_tidal', query, result);
+            if (result.items.length) await this.cache.set('search_albums_tidal', cacheQuery, result);
             return result;
         } catch (error) {
             if (error.name === 'AbortError') throw error;
@@ -385,7 +424,8 @@ export class LosslessAPI {
     }
 
     async _searchPlaylistsTidal(query, options = {}) {
-        const cached = await this.cache.get('search_playlists_tidal', query);
+        const cacheQuery = `${sourceSettings.getTidalBase()}|${query}`;
+        const cached = await this.cache.get('search_playlists_tidal', cacheQuery);
         if (cached) return cached;
 
         try {
@@ -397,7 +437,7 @@ export class LosslessAPI {
                 items: normalized.items.map(p => this.preparePlaylist(p))
             };
 
-            if (result.items.length) await this.cache.set('search_playlists_tidal', query, result);
+            if (result.items.length) await this.cache.set('search_playlists_tidal', cacheQuery, result);
             return result;
         } catch (error) {
             if (error.name === 'AbortError') throw error;
@@ -408,17 +448,19 @@ export class LosslessAPI {
 
     async getAlbum(id) {
         if (isDeezerId(id)) {
-            const cached = await this.cache.get('album_deezer', id);
+            const cacheId = `${sourceSettings.getDeezerBase()}:${id}`;
+            const cached = await this.cache.get('album_deezer', cacheId);
             if (cached) return cached;
             const result = await getDeezerAlbum(sourceSettings.getDeezerBase(), deezerRawId(id));
-            await this.cache.set('album_deezer', id, result);
+            await this.cache.set('album_deezer', cacheId, result);
             return result;
         }
         return this._getAlbumTidal(id);
     }
 
     async _getAlbumTidal(id) {
-        const cached = await this.cache.get('album', id);
+        const cacheId = `${sourceSettings.getTidalBase()}:${id}`;
+        const cached = await this.cache.get('album', cacheId);
         if (cached) return cached;
 
         const response = await this.fetchWithRetry(`/album/?id=${id}`);
@@ -480,23 +522,25 @@ export class LosslessAPI {
         const tracks = (tracksSection?.items || []).map(i => this.prepareTrack(i.item || i));
         const result = { album, tracks };
 
-        await this.cache.set('album', id, result);
+        await this.cache.set('album', cacheId, result);
         return result;
     }
 
     async getPlaylist(id) {
         if (isDeezerId(id)) {
-            const cached = await this.cache.get('playlist_deezer', id);
+            const cacheId = `${sourceSettings.getDeezerBase()}:${id}`;
+            const cached = await this.cache.get('playlist_deezer', cacheId);
             if (cached) return cached;
             const result = await getDeezerPlaylist(sourceSettings.getDeezerBase(), deezerRawId(id));
-            await this.cache.set('playlist_deezer', id, result);
+            await this.cache.set('playlist_deezer', cacheId, result);
             return result;
         }
         return this._getPlaylistTidal(id);
     }
 
     async _getPlaylistTidal(id) {
-        const cached = await this.cache.get('playlist', id);
+        const cacheId = `${sourceSettings.getTidalBase()}:${id}`;
+        const cached = await this.cache.get('playlist', cacheId);
         if (cached) return cached;
 
         const response = await this.fetchWithRetry(`/playlist/?id=${id}`);
@@ -549,23 +593,25 @@ export class LosslessAPI {
         const tracks = (tracksSection?.items || []).map(i => this.prepareTrack(i.item || i));
         const result = { playlist, tracks };
 
-        await this.cache.set('playlist', id, result);
+        await this.cache.set('playlist', cacheId, result);
         return result;
     }
 
     async getArtist(artistId) {
         if (isDeezerId(artistId)) {
-            const cached = await this.cache.get('artist_deezer', artistId);
+            const cacheId = `${sourceSettings.getDeezerBase()}:${artistId}`;
+            const cached = await this.cache.get('artist_deezer', cacheId);
             if (cached) return cached;
             const result = await getDeezerArtist(sourceSettings.getDeezerBase(), deezerRawId(artistId));
-            await this.cache.set('artist_deezer', artistId, result);
+            await this.cache.set('artist_deezer', cacheId, result);
             return result;
         }
         return this._getArtistTidal(artistId);
     }
 
     async _getArtistTidal(artistId) {
-        const cached = await this.cache.get('artist', artistId);
+        const cacheId = `${sourceSettings.getTidalBase()}:${artistId}`;
+        const cached = await this.cache.get('artist', cacheId);
         if (cached) return cached;
 
         const [primaryResponse, contentResponse] = await Promise.all([
@@ -653,7 +699,7 @@ export class LosslessAPI {
 
         const result = { ...artist, albums, eps, tracks };
 
-        await this.cache.set('artist', artistId, result);
+        await this.cache.set('artist', cacheId, result);
         return result;
     }
 
@@ -792,7 +838,7 @@ export class LosslessAPI {
     async _getTrackTidal(id, quality = 'LOSSLESS') {
         // /track/ has no Atmos quality; Atmos is served via /trackManifests/
         const apiQuality = quality === 'DOLBY_ATMOS' ? 'LOSSLESS' : quality;
-        const cacheKey = `tidal:${id}_${quality}`;
+        const cacheKey = `tidal:${sourceSettings.getTidalBase()}:${id}_${quality}`;
         const cached = await this.cache.get('track', cacheKey);
         if (cached) return cached;
 
@@ -806,7 +852,7 @@ export class LosslessAPI {
     }
 
     async _getTrackDeezer(rawId) {
-        const cacheKey = `deezer:${rawId}`;
+        const cacheKey = `deezer:${sourceSettings.getDeezerBase()}:${rawId}`;
         const cached = await this.cache.get('track', cacheKey);
         if (cached?.originalTrackUrl) return cached;
 
@@ -880,7 +926,7 @@ export class LosslessAPI {
     // TIDAL adaptive manifests via /trackManifests/ (binimum/hifi-api):
     // returns a DASH (.mpd) URI to be played with Shaka Player. Handles
     // the 202 playback-queue response by polling statusUrl.
-    async _getTrackManifestsUri(tidalId, quality = 'LOSSLESS') {
+    async _getTrackManifestsUri(tidalId, quality = 'LOSSLESS', manifestType = sourceSettings.getTidalManifestType()) {
         const formatsByQuality = {
             DOLBY_ATMOS: ['EAC3_JOC'],
             HI_RES_LOSSLESS: ['FLAC_HIRES', 'FLAC'],
@@ -890,7 +936,7 @@ export class LosslessAPI {
         };
         const formats = formatsByQuality[quality] || formatsByQuality.LOSSLESS;
         const params = formats.map(f => `formats=${encodeURIComponent(f)}`).join('&');
-        const path = `/trackManifests/?id=${tidalId}&${params}&adaptive=false&manifestType=MPEG_DASH&uriScheme=HTTPS&usage=PLAYBACK`;
+        const path = `/trackManifests/?id=${tidalId}&${params}&adaptive=false&manifestType=${encodeURIComponent(manifestType)}&uriScheme=HTTPS&usage=PLAYBACK`;
 
         const response = await this.fetchWithRetry(path);
         let json = await response.json();
@@ -929,8 +975,14 @@ export class LosslessAPI {
         if (!tidalId) throw new Error('Could not resolve TIDAL track');
 
         try {
-            const uri = await this._getTrackManifestsUri(tidalId, quality);
-            return { kind: 'dash', url: uri, mimeType: 'application/dash+xml', source: 'tidal' };
+            const manifestType = sourceSettings.getTidalManifestType();
+            const uri = await this._getTrackManifestsUri(tidalId, quality, manifestType);
+            return {
+                kind: manifestType === 'HLS' ? 'hls' : 'dash',
+                url: uri,
+                mimeType: manifestType === 'HLS' ? 'application/x-mpegURL' : 'application/dash+xml',
+                source: 'tidal'
+            };
         } catch (error) {
             if (error?.name === 'AbortError') throw error;
             // Legacy fallback: /track/ lookup (BTS direct URL or DASH

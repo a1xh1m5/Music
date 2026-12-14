@@ -1,8 +1,8 @@
 //js/ui.js
 import { SVG_PLAY, SVG_DOWNLOAD, SVG_MENU, formatTime, createPlaceholder, trackDataStore, hasExplicitContent, getTrackArtists, getTrackTitle, calculateTotalDuration, formatDuration } from './utils.js';
 import { recentActivityManager, backgroundSettings, trackListSettings, sourceSettings } from './storage.js';
-import { tidalVideoCoverUrl, resolveAppleEditorialVideo, resolveAnimatedArtwork, playAnimatedArtwork, stopAnimatedArtwork } from './animated-artwork.js';
-import { startVisualizer, stopVisualizer } from './visualizer.js';
+import { resolveAnimatedArtwork, resolveArtistAnimatedArtwork, playAnimatedArtwork, stopAnimatedArtwork } from './animated-artwork.js';
+import { startVisualizer, stopVisualizer, updateVisualizerSource } from './visualizer.js';
 import { LibraryStore, LIBRARY_PLAYLIST_PREFIX } from './library.js';
 
 export class UIRenderer {
@@ -415,6 +415,7 @@ export class UIRenderer {
         }
 
         overlay.style.setProperty('--bg-image', `url('${coverUrl}')`);
+        window.__yukeArtworkSource = coverUrl;
         this.applyAlbumAccent(track.album || {}, overlay, coverUrl);
 
         // Animated artwork: TIDAL videoCover -> Apple editorialVideo ->
@@ -427,10 +428,16 @@ export class UIRenderer {
                 tracks: [track],
                 tidalBase: sourceSettings.getTidalBase()
             })
-                .then(url => {
+                .then(async url => {
                     const currentOverlay = document.getElementById('fullscreen-cover-overlay');
                     if (url && currentOverlay && currentOverlay.style.display !== 'none') {
-                        return playAnimatedArtwork(videoEl, url);
+                        videoEl.poster = coverUrl;
+                        const played = await playAnimatedArtwork(videoEl, url);
+                        if (played) {
+                            window.__yukeArtworkSource = videoEl;
+                            updateVisualizerSource(videoEl);
+                        }
+                        return played;
                     }
                     return false;
                 })
@@ -444,7 +451,7 @@ export class UIRenderer {
         if (vizCanvas && !overlay.classList.contains('visualizer-off') && this.player?.audio) {
             const accent = track.album?.vibrantColor || null;
             window.__yukeFsAccent = accent;
-            startVisualizer(vizCanvas, this.player.audio, accent);
+            startVisualizer(vizCanvas, window.__yukeArtworkSource || coverUrl);
         }
     }
 
@@ -637,17 +644,22 @@ export class UIRenderer {
         const signal = this.searchAbortController.signal;
 
         try {
-            const [tracksResult, artistsResult, albumsResult, playlistsResult] = await Promise.all([
-                this.api.searchTracks(query, { signal }),
-                this.api.searchArtists(query, { signal }),
-                this.api.searchAlbums(query, { signal }),
-                this.api.searchPlaylists(query, { signal })
-            ]);
+            const searchBundle = this.api.searchAll
+                ? await this.api.searchAll(query, { signal })
+                : null;
+            const [tracksResult, artistsResult, albumsResult, playlistsResult] = searchBundle
+                ? [searchBundle.tracks, searchBundle.artists, searchBundle.albums, searchBundle.playlists]
+                : await Promise.all([
+                    this.api.searchTracks(query, { signal }),
+                    this.api.searchArtists(query, { signal }),
+                    this.api.searchAlbums(query, { signal }),
+                    this.api.searchPlaylists(query, { signal })
+                ]);
 
-            let finalTracks = tracksResult.items;
-            let finalArtists = artistsResult.items;
-            let finalAlbums = albumsResult.items;
-            let finalPlaylists = playlistsResult.items;
+            let finalTracks = tracksResult?.items || [];
+            let finalArtists = artistsResult?.items || [];
+            let finalAlbums = albumsResult?.items || [];
+            let finalPlaylists = playlistsResult?.items || [];
 
             if (finalArtists.length === 0 && finalTracks.length > 0) {
                 const artistMap = new Map();
@@ -883,7 +895,7 @@ export class UIRenderer {
 
             recentActivityManager.addAlbum(album);
 
-            document.title = `${album.title} - ${album.artist.name} - Monochrome`;
+            document.title = `${album.title} - ${album.artist.name} - yuke.`;
 
             // "More from Artist" Sections
             try {
@@ -1017,7 +1029,7 @@ export class UIRenderer {
             this.renderListWithTracks(tracklistContainer, tracks, true);
             recentActivityManager.addPlaylist(playlist);
 
-            document.title = `${playlist.title || 'Artist Mix'} - Monochrome`;
+            document.title = `${playlist.title || 'Artist Mix'} - yuke.`;
         } catch (error) {
             console.error("Failed to load playlist:", error);
             tracklistContainer.innerHTML = createPlaceholder(`Could not load playlist details. ${error.message}`);
@@ -1039,6 +1051,8 @@ export class UIRenderer {
 
         imageEl.src = '';
         imageEl.style.backgroundColor = 'var(--muted)';
+        stopAnimatedArtwork(document.getElementById('artist-video-cover'));
+        document.getElementById('page-artist')?.classList.remove('has-video-art');
         nameEl.innerHTML = '<div class="skeleton" style="height: 48px; width: 300px; max-width: 90%;"></div>';
         metaEl.innerHTML = '<div class="skeleton" style="height: 16px; width: 150px;"></div>';
         tracksContainer.innerHTML = this.createSkeletonTracks(5, true);
@@ -1051,6 +1065,15 @@ export class UIRenderer {
 
             imageEl.src = this.api.getArtistPictureUrl(artist.picture, '750');
             imageEl.style.backgroundColor = '';
+            const artistVideo = document.getElementById('artist-video-cover');
+            resolveArtistAnimatedArtwork({ artist, tidalBase: sourceSettings.getTidalBase() })
+                .then(async url => {
+                    if (!url || !artistVideo || !document.getElementById('page-artist')?.classList.contains('active')) return;
+                    artistVideo.poster = imageEl.src;
+                    const started = await playAnimatedArtwork(artistVideo, url);
+                    if (started) document.getElementById('page-artist')?.classList.add('has-video-art');
+                })
+                .catch(() => {});
             nameEl.textContent = artist.name;
 
             this.adjustTitleFontSize(nameEl, artist.name);
@@ -1084,7 +1107,7 @@ export class UIRenderer {
 
             recentActivityManager.addArtist(artist);
 
-            document.title = `${artist.name} - Monochrome`;
+            document.title = `${artist.name} - yuke.`;
         } catch (error) {
             console.error("Failed to load artist:", error);
             tracksContainer.innerHTML = albumsContainer.innerHTML =

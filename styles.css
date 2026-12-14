@@ -3978,6 +3978,23 @@ input:checked + .slider::before {
     display: flex;
     gap: 0.5rem;
     flex-wrap: wrap;
+    align-items: center;
+    padding: 0.2rem 0;
+}
+
+.library-create-form button,
+.library-csv-actions .btn-secondary {
+    min-height: 38px;
+    padding: 0.45rem 0.9rem;
+}
+
+.library-folder + .library-folder {
+    border-top: 1px solid var(--border);
+    padding-top: 1rem;
+}
+
+#library-content .placeholder-text {
+    max-width: 720px;
 }
 
 .library-create-form input[type="text"],
@@ -4164,17 +4181,20 @@ input:checked + .slider::before {
 
 /* ── Fullscreen player ─────────────────────────────────── */
 #fullscreen-cover-overlay {
-    background: color-mix(in srgb, var(--background) 86%, transparent);
+    background: color-mix(in srgb, var(--background) 78%, transparent);
     backdrop-filter: blur(30px) saturate(1.5);
     -webkit-backdrop-filter: blur(30px) saturate(1.5);
+    padding: 0;
 }
 
 .fs-player {
     display: grid;
     grid-template-columns: minmax(280px, 42%) 1fr;
     gap: 2.5rem;
-    width: min(1180px, 100%);
-    height: 100%;
+    width: min(1180px, calc(100vw - 3rem));
+    height: auto;
+    max-height: calc(100dvh - 3rem);
+    margin: auto;
     padding: 2.2rem;
     align-items: center;
     position: relative;
@@ -4219,8 +4239,10 @@ input:checked + .slider::before {
     inset: 0;
 }
 
-.fs-video-cover[hidden] {
-    display: none;
+.fs-video-cover[hidden],
+#album-video-cover[hidden],
+.now-playing-cover .cover-img[hidden] {
+    display: none !important;
 }
 
 .fs-main {
@@ -4392,7 +4414,11 @@ input:checked + .slider::before {
         grid-template-columns: 1fr;
         grid-template-rows: minmax(0, 1fr) auto;
         gap: 0.8rem;
-        padding: 1rem 1.1rem calc(1rem + env(safe-area-inset-bottom));
+        width: 100%;
+        height: 100%;
+        max-height: 100dvh;
+        margin: 0;
+        padding: max(1.6rem, env(safe-area-inset-top)) 1.1rem calc(1rem + env(safe-area-inset-bottom));
         align-items: stretch;
     }
 

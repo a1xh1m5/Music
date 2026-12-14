@@ -6,9 +6,11 @@
 // https://github.com/amll-dev/applemusic-like-lyrics
 
 const CORE_URL = 'https://cdn.jsdelivr.net/npm/@applemusic-like-lyrics/core@0.7.2/+esm';
+const LYRIC_URL = 'https://cdn.jsdelivr.net/npm/@applemusic-like-lyrics/lyric@1.1.0/+esm';
 const CORE_CSS_URL = 'https://cdn.jsdelivr.net/npm/@applemusic-like-lyrics/core@0.7.2/dist/style.css';
 
 let coreModulePromise = null;
+let lyricModulePromise = null;
 
 function loadCore() {
     if (!coreModulePromise) {
@@ -44,49 +46,34 @@ function parseTimeToMs(value) {
     return isNaN(num) ? null : Math.round(num * 1000);
 }
 
-// Parse TTML (as served by lrc.red) into AMLL LyricLine[]:
-// { startTime, endTime, words: [{ startTime, endTime, word }] } in ms.
-export function parseTtmlToLyricLines(ttmlText) {
-    const doc = new DOMParser().parseFromString(ttmlText, 'text/xml');
-    const paragraphs = doc.querySelectorAll('p');
-    const lines = [];
-
-    paragraphs.forEach((p, index) => {
-        const lineStart = parseTimeToMs(p.getAttribute('begin'));
-        const lineEnd = parseTimeToMs(p.getAttribute('end'));
-        const words = [];
-
-        const collectWords = (node) => {
-            node.childNodes.forEach(child => {
-                if (child.nodeType === Node.ELEMENT_NODE && child.tagName.toLowerCase() === 'span' && child.getAttribute('begin')) {
-                    words.push({
-                        startTime: parseTimeToMs(child.getAttribute('begin')) ?? lineStart ?? 0,
-                        endTime: parseTimeToMs(child.getAttribute('end')) ?? lineStart ?? 0,
-                        word: child.textContent || ''
-                    });
-                } else if (child.nodeType === Node.ELEMENT_NODE) {
-                    collectWords(child);
-                }
-            });
-        };
-        collectWords(p);
-
-        if (!words.length) {
-            const text = (p.textContent || '').trim();
-            if (!text) return;
-            words.push({
-                startTime: lineStart ?? index * 4000,
-                endTime: lineEnd ?? (lineStart ?? index * 4000) + 4000,
-                word: text
-            });
-        }
-
-        const startTime = lineStart ?? words[0].startTime;
-        const endTime = lineEnd ?? words[words.length - 1].endTime;
-        lines.push({ startTime, endTime, words });
-    });
-
-    return lines.filter(line => line.words.length && String(line.words.map(w => w.word).join('')).trim());
+// Use AMLL's own TTML parser. It preserves inter-word whitespace,
+// syllable timing, ruby/romanization, translated lines and required
+// LyricLine flags (isBG/isDuet); a hand-parser dropped several of those.
+export async function parseTtmlToLyricLines(ttmlText) {
+    if (!lyricModulePromise) {
+        lyricModulePromise = import(/* @vite-ignore */ LYRIC_URL).catch(error => {
+            lyricModulePromise = null;
+            throw error;
+        });
+    }
+    const module = await lyricModulePromise;
+    if (typeof module.parseTTML !== 'function') throw new Error('AMLL TTML parser is unavailable');
+    const parsed = module.parseTTML(ttmlText);
+    return (parsed?.lines || []).map(line => ({
+        startTime: Number(line.startTime) || 0,
+        endTime: Number(line.endTime) || Number(line.startTime) || 0,
+        words: (line.words || []).map(word => ({
+            startTime: Number(word.startTime) || 0,
+            endTime: Number(word.endTime) || Number(word.startTime) || 0,
+            word: String(word.word ?? ''),
+            ...(word.romanWord ? { romanWord: String(word.romanWord) } : {}),
+            ...(word.obscene ? { obscene: true } : {})
+        })),
+        translatedLyric: String(line.translatedLyric || ''),
+        romanLyric: String(line.romanLyric || ''),
+        isBG: !!line.isBG,
+        isDuet: !!line.isDuet
+    }));
 }
 
 // Parse classic LRC ([mm:ss.xx]text) into whole-line AMLL lines.
@@ -100,7 +87,11 @@ export function lrcToLyricLines(lrcText) {
         lines.push({
             startTime,
             endTime: startTime + 4000,
-            words: [{ startTime, endTime: startTime + 4000, word: match[3] }]
+            words: [{ startTime, endTime: startTime + 4000, word: match[3], romanWord: '' }],
+            translatedLyric: '',
+            romanLyric: '',
+            isBG: false,
+            isDuet: false
         });
     }
     lines.sort((a, b) => a.startTime - b.startTime);
@@ -199,15 +190,17 @@ export class AmllLyricsView {
     }
 
     _tick(frameTime) {
+        // Don't keep an animation loop alive for hidden panels/overlays.
+        if (!this.host.isConnected || this.host.offsetParent === null) {
+            this._raf = null;
+            return;
+        }
         const delta = this._lastFrame === -1 ? 0 : frameTime - this._lastFrame;
         this._lastFrame = frameTime;
-        // Only drive the (Pixi-backed) renderer while actually visible
-        if (this.host.isConnected && this.host.offsetParent !== null) {
-            if (!this.audio.paused) {
-                this.player.setCurrentTime?.(Math.round(this.audio.currentTime * 1000));
-            }
-            this.player.update?.(delta);
+        if (!this.audio.paused) {
+            this.player.setCurrentTime?.(Math.round(this.audio.currentTime * 1000));
         }
+        this.player.update?.(delta);
         this._raf = requestAnimationFrame(this._tick);
     }
 

@@ -32,6 +32,7 @@ const urlsToCache = [
     './js/library.js',
     './js/library-ui.js',
     './js/animated-artwork.js',
+    './js/visualizer.js',
     './manifest.json',
     './assets/logo.svg',
     './assets/appicon.png'

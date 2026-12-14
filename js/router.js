@@ -35,12 +35,12 @@ export function createRouter(ui) {
 export function updateTabTitle(player) {
     if (player.currentTrack) {
         const track = player.currentTrack;
-        document.title = `${track.title} • ${track.artist?.name || 'Unknown'} - Monochrome`;
+        document.title = `${track.title} • ${track.artist?.name || 'Unknown'} - yuke`;
     } else {
         const hash = window.location.hash;
         if (hash.includes('#album/') || hash.includes('#playlist/')) {
             return;
         }
-        document.title = 'Monochrome Music';
+        document.title = 'yuke.';
     }
 }

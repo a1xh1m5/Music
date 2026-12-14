@@ -217,7 +217,7 @@ export async function downloadAlbumAsZip(album, tracks, api, quality, lyricsMana
     const JSZip = await loadJSZip();
     const zip = new JSZip();
 
-    const template = localStorage.getItem('zip-folder-template') || '{albumTitle} - {albumArtist} - monochrome.tf';
+    const template = localStorage.getItem('zip-folder-template') || '{albumTitle} - {albumArtist} - yuke';
     const releaseDate = album.releaseDate ? new Date(album.releaseDate) : null;
     const year = (releaseDate && !isNaN(releaseDate.getTime())) ? releaseDate.getFullYear() : '';
 
@@ -305,7 +305,7 @@ export async function downloadPlaylistAsZip(playlist, tracks, api, quality, lyri
     const JSZip = await loadJSZip();
     const zip = new JSZip();
 
-    const template = localStorage.getItem('zip-folder-template') || '{albumTitle} - {albumArtist} - monochrome.tf';
+    const template = localStorage.getItem('zip-folder-template') || '{albumTitle} - {albumArtist} - yuke';
     const folderName = formatTemplate(template, {
         albumTitle: playlist.title,
         albumArtist: 'Playlist',
@@ -387,8 +387,8 @@ export async function downloadDiscography(artist, api, quality, lyricsManager = 
     const JSZip = await loadJSZip();
     const zip = new JSZip();
 
-    const template = localStorage.getItem('zip-folder-template') || '{albumTitle} - {albumArtist} - monochrome.tf';
-    const rootFolder = `${sanitizeForFilename(artist.name)} discography - monochrome.tf`;
+    const template = localStorage.getItem('zip-folder-template') || '{albumTitle} - {albumArtist} - yuke';
+    const rootFolder = `${sanitizeForFilename(artist.name)} discography - yuke`;
 
     const allReleases = [...(artist.albums || []), ...(artist.eps || [])];
     const totalAlbums = allReleases.length;

@@ -14,6 +14,7 @@ export const sourceSettings = {
     MODE_KEY: 'yuke-source-mode',
     TIDAL_KEY: 'yuke-tidal-instance',
     DEEZER_KEY: 'yuke-deezer-instance',
+    TIDAL_MANIFEST_KEY: 'yuke-tidal-manifest-type',
     MODES: ['chain-tidal-deezer', 'chain-deezer-tidal', 'tidal', 'deezer'],
 
     _get(key) {
@@ -32,6 +33,12 @@ export const sourceSettings = {
     },
     setMode(mode) {
         if (this.MODES.includes(mode)) this._set(this.MODE_KEY, mode);
+    },
+    getTidalManifestType() {
+        return this._get(this.TIDAL_MANIFEST_KEY) === 'HLS' ? 'HLS' : 'MPEG_DASH';
+    },
+    setTidalManifestType(type) {
+        this._set(this.TIDAL_MANIFEST_KEY, type === 'HLS' ? 'HLS' : 'MPEG_DASH');
     },
     // Ordered source list for the current mode: ['tidal'], ['deezer'],
     // ['tidal','deezer'] or ['deezer','tidal'].

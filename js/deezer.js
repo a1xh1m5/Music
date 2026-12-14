@@ -126,6 +126,13 @@ const SEARCH_TYPES = {
     playlists: 'playlist'
 };
 
+const NORMALIZERS = {
+    tracks: normalizeDeezerTrack,
+    albums: normalizeDeezerAlbum,
+    artists: normalizeDeezerArtist,
+    playlists: normalizeDeezerPlaylist
+};
+
 export async function searchDeezer(base, kind, query, options = {}) {
     const type = SEARCH_TYPES[kind];
     let data;
@@ -146,11 +153,25 @@ export async function searchDeezer(base, kind, query, options = {}) {
         );
     }
     const rawItems = data?.data?.[kind] || [];
-    const normalize = kind === 'tracks' ? normalizeDeezerTrack
-        : kind === 'albums' ? normalizeDeezerAlbum
-        : kind === 'artists' ? normalizeDeezerArtist
-        : normalizeDeezerPlaylist;
-    return section(rawItems.map(normalize));
+    return section(rawItems.map(NORMALIZERS[kind]));
+}
+
+// One Deezer request returns all four catalog sections. Prefer this when
+// rendering the unified search page to avoid four concurrent requests
+// tripping upstream rate limits.
+export async function searchDeezerAll(base, query, options = {}) {
+    let payload;
+    try {
+        payload = await deezerFetch(base, `/v2/search?q=${encodeURIComponent(query)}&type=all&limit=25`, options);
+    } catch (error) {
+        if (error?.name === 'AbortError') throw error;
+        payload = await deezerFetch(base, `/v1/search?q=${encodeURIComponent(query)}&type=all&limit=25`, options);
+    }
+    const data = payload?.data || {};
+    return Object.fromEntries(Object.keys(NORMALIZERS).map(kind => [
+        kind,
+        section((data[kind] || []).map(NORMALIZERS[kind]))
+    ]));
 }
 
 export async function getDeezerAlbum(base, rawId, options = {}) {
@@ -227,22 +248,49 @@ export async function getDeezerTrackDetail(base, rawId, options = {}) {
 // Resolve a playable Deezer track for metadata coming from the other
 // source: exact ISRC search first, then "<title> <artist>".
 export async function findDeezerStreamUrl(base, meta = {}, options = {}) {
-    const attempt = async (query) => {
-        if (!query) return null;
-        const results = await searchDeezer(base, 'tracks', query, options);
-        const first = results.items[0];
-        if (!first) return null;
-        const detail = await getDeezerTrackDetail(base, deezerRawId(first.id), options);
+    const normalize = value => String(value || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+    const resolve = async (track) => {
+        if (!track) return null;
+        const detail = await getDeezerTrackDetail(base, deezerRawId(track.id), options);
         return detail.streamUrl ? { streamUrl: detail.streamUrl, track: detail.track } : null;
     };
 
     if (meta.isrc) {
-        const byIsrc = await attempt(meta.isrc).catch(() => null);
-        if (byIsrc) return byIsrc;
+        try {
+            const byIsrc = await searchDeezer(base, 'tracks', meta.isrc, options);
+            // Verify exact ISRC: some search backends ignore the ISRC query
+            // and return unrelated popular tracks.
+            const exact = byIsrc.items.find(track =>
+                String(track.isrc || '').replace(/[\s-]/g, '').toUpperCase() ===
+                String(meta.isrc).replace(/[\s-]/g, '').toUpperCase()
+            );
+            if (exact) {
+                const result = await resolve(exact);
+                if (result) return result;
+            }
+        } catch (error) {
+            if (error?.name === 'AbortError') throw error;
+        }
     }
 
     const title = meta.title || '';
     const artist = meta.artistName || meta.artist?.name || '';
-    const byText = await attempt(`${title} ${artist}`.trim()).catch(() => null);
-    return byText;
+    if (!title && !artist) return null;
+    try {
+        const results = await searchDeezer(base, 'tracks', `${title} ${artist}`.trim(), options);
+        const wantedTitle = normalize(title);
+        const wantedArtist = normalize(artist);
+        const candidates = results.items || [];
+        const match = candidates.find(track => {
+            const titleMatches = !wantedTitle || normalize(track.title) === wantedTitle;
+            const artists = (track.artists || []).map(a => normalize(a.name)).join(' ');
+            const artistMatches = !wantedArtist || artists.includes(wantedArtist) || wantedArtist.includes(artists);
+            const durationMatches = !meta.duration || !track.duration || Math.abs(meta.duration - track.duration) <= 4;
+            return titleMatches && artistMatches && durationMatches;
+        }) || candidates[0];
+        return resolve(match);
+    } catch (error) {
+        if (error?.name === 'AbortError') throw error;
+        return null;
+    }
 }

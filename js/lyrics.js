@@ -35,7 +35,7 @@ async function fetchLrcRedLyrics(track) {
         const ttmlResponse = await fetch(`https://lrc.red/s/${encodeURIComponent(isrc)}.ttml`);
         if (ttmlResponse.ok) {
             const ttmlText = await ttmlResponse.text();
-            const lines = parseTtmlToLyricLines(ttmlText);
+            const lines = await parseTtmlToLyricLines(ttmlText);
             if (lines.length) {
                 return {
                     lines,
@@ -78,17 +78,26 @@ export class LyricsManager {
         this.currentLyrics = null;
         this.syncedLyrics = [];
         this.lyricsCache = new Map();
+        this.lyricsRequests = new Map();
     }
 
-    async fetchLyrics(trackOrId) {
+    async fetchLyrics(trackOrId, options = {}) {
         const track = (trackOrId && typeof trackOrId === 'object') ? trackOrId : null;
         const trackId = track ? track.id : trackOrId;
-        const cacheKey = String(trackId);
+        const isrc = String(track?.isrc || '').replace(/[\s-]/g, '').toUpperCase();
+        const cacheKey = isrc || String(trackId);
 
-        if (this.lyricsCache.has(cacheKey)) {
-            return this.lyricsCache.get(cacheKey);
-        }
+        if (options.force) this.lyricsCache.delete(cacheKey);
+        if (this.lyricsCache.has(cacheKey)) return this.lyricsCache.get(cacheKey);
+        if (this.lyricsRequests.has(cacheKey)) return this.lyricsRequests.get(cacheKey);
 
+        const request = this._fetchLyricsUncached(track, trackId, cacheKey)
+            .finally(() => this.lyricsRequests.delete(cacheKey));
+        this.lyricsRequests.set(cacheKey, request);
+        return request;
+    }
+
+    async _fetchLyricsUncached(track, trackId, cacheKey) {
         const isDeezer = track?.source === 'deezer' || String(trackId).startsWith('deezer:');
         const finish = (lyricsData) => {
             if (lyricsData) {
@@ -98,18 +107,18 @@ export class LyricsManager {
                 if (!lyricsData.lrcText) {
                     lyricsData.lrcText = lyricsData.subtitles || (lyricsData.lines ? lyricLinesToLrc(lyricsData.lines) : null);
                 }
+                // Cache successes only; a transient network miss must never
+                // pin the UI in "no lyrics" until a hard refresh.
                 this.lyricsCache.set(cacheKey, lyricsData);
             }
             return lyricsData;
         };
 
-        // 1) lrc.red (ISRC-keyed TTML/LRC) - best synced/word-timed source
         if (track) {
             const fromLrcRed = await fetchLrcRedLyrics(track).catch(() => null);
             if (fromLrcRed) return finish(fromLrcRed);
         }
 
-        // 2) TIDAL lyrics via the Hi-Fi instance (numeric TIDAL ids only)
         if (!isDeezer && trackId !== null && trackId !== undefined && !String(trackId).includes(':')) {
             try {
                 const response = await this.api.fetchWithRetry(`/lyrics/?id=${trackId}`);
@@ -128,7 +137,6 @@ export class LyricsManager {
             }
         }
 
-        // 3) LRCLIB by metadata
         if (track) {
             try {
                 const params = new URLSearchParams({
@@ -153,7 +161,6 @@ export class LyricsManager {
                 console.debug('LRCLIB lyrics unavailable:', error);
             }
         }
-
         return null;
     }
 

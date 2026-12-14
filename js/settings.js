@@ -215,7 +215,7 @@ export function initializeSettings(scrobbler, player, api, ui) {
     // ZIP folder template
     const zipFolderTemplate = document.getElementById('zip-folder-template');
     if (zipFolderTemplate) {
-        zipFolderTemplate.value = localStorage.getItem('zip-folder-template') || '{albumTitle} - {albumArtist} - monochrome.tf';
+        zipFolderTemplate.value = localStorage.getItem('zip-folder-template') || '{albumTitle} - {albumArtist} - yuke';
         zipFolderTemplate.addEventListener('change', (e) => {
             localStorage.setItem('zip-folder-template', e.target.value);
         });
@@ -223,6 +223,7 @@ export function initializeSettings(scrobbler, player, api, ui) {
 
     // Source settings (TIDAL Hi-Fi instance + Deezer worker + mode)
     const sourceModeSetting = document.getElementById('source-mode-setting');
+    const tidalManifestSetting = document.getElementById('tidal-manifest-setting');
     const tidalInstanceInput = document.getElementById('tidal-instance-input');
     const deezerInstanceInput = document.getElementById('deezer-instance-input');
     const sourceStatusEl = document.getElementById('source-status');
@@ -263,10 +264,33 @@ export function initializeSettings(scrobbler, player, api, ui) {
     }
 
     async function onSourcesChanged() {
-        // Cached searches/tracks belong to the previous configuration
+        // Stop old-source requests immediately before clearing their cache.
+        ui.searchAbortController?.abort();
+        player.preloadCache?.clear();
         await api.clearCache().catch(() => {});
         ui.renderApiSettings();
         updateSourceStatus();
+
+        // Re-run the visible query/page using the newly selected source and
+        // immediately re-resolve the current queue item for playback.
+        const hash = window.location.hash;
+        if (hash.startsWith('#search/')) {
+            ui.renderSearchPage(decodeURIComponent(hash.slice('#search/'.length)));
+        } else if (hash === '#home' || !hash) {
+            ui.renderHomePage();
+        }
+        if (player.currentTrack) {
+            player._forceSource = null;
+            player.playTrackFromQueue();
+        }
+    }
+
+    if (tidalManifestSetting) {
+        tidalManifestSetting.value = sourceSettings.getTidalManifestType();
+        tidalManifestSetting.addEventListener('change', (e) => {
+            sourceSettings.setTidalManifestType(e.target.value);
+            onSourcesChanged();
+        });
     }
 
     if (sourceModeSetting) {

@@ -11,6 +11,7 @@ export function initSidePanel({ player, api, lyricsManager, audioPlayer }) {
     const lyricsHost = document.getElementById('side-lyrics-host');
     const lyricsStatus = document.getElementById('side-lyrics-status');
     const downloadBtn = document.getElementById('side-download-lrc-btn');
+    const retryBtn = document.getElementById('side-retry-lyrics-btn');
     if (!panel) return { open() {}, close() {}, refreshLyrics() {}, isOpen: () => false };
 
     let currentTab = 'queue';
@@ -26,6 +27,7 @@ export function initSidePanel({ player, api, lyricsManager, audioPlayer }) {
             section.classList.toggle('active', section.id === `side-tab-${tab}`);
         });
         if (tab === 'queue') {
+            lyricsView?.stop();
             window.renderQueueFunction?.();
         } else {
             lyricsView?.start();
@@ -45,6 +47,7 @@ export function initSidePanel({ player, api, lyricsManager, audioPlayer }) {
     };
 
     const close = () => {
+        lyricsView?.stop();
         panel.classList.remove('open');
         panel.setAttribute('aria-hidden', 'true');
         document.body.classList.remove('side-panel-open');
@@ -56,6 +59,7 @@ export function initSidePanel({ player, api, lyricsManager, audioPlayer }) {
     });
     document.getElementById('close-side-panel-btn')?.addEventListener('click', close);
     scrim?.addEventListener('click', close);
+    retryBtn?.addEventListener('click', () => refreshLyrics(player.currentTrack, { force: true }));
     downloadBtn?.addEventListener('click', () => {
         if (lyricsManager.currentLyrics && player.currentTrack) {
             lyricsManager.downloadLRC(lyricsManager.currentLyrics, player.currentTrack);
@@ -69,14 +73,16 @@ export function initSidePanel({ player, api, lyricsManager, audioPlayer }) {
     });
     window.addEventListener('yuke:close-side-panel', close);
 
-    async function refreshLyrics(track) {
+    let lyricsRequestVersion = 0;
+    async function refreshLyrics(track, { force = false } = {}) {
+        const requestVersion = ++lyricsRequestVersion;
         if (!track) {
             if (lyricsStatus) lyricsStatus.textContent = 'Select a song to see its lyrics.';
             if (lyricsHost) lyricsHost.innerHTML = '';
             lyricsForTrackId = null;
             return;
         }
-        if (lyricsForTrackId === String(track.id) && lyricsManager.currentLyrics) {
+        if (!force && lyricsForTrackId === String(track.id) && lyricsManager.currentLyrics) {
             // Already fetched (e.g. in fullscreen): just (re)mount it here
             const data = lyricsManager.currentLyrics;
             if (data.lines?.length) {
@@ -89,12 +95,15 @@ export function initSidePanel({ player, api, lyricsManager, audioPlayer }) {
             return;
         }
         lyricsForTrackId = String(track.id);
-        if (lyricsStatus) lyricsStatus.textContent = 'Loading lyrics…';
+        lyricsManager.currentLyrics = null;
+        if (lyricsStatus) lyricsStatus.textContent = 'Looking up lyrics…';
+        if (lyricsHost) lyricsHost.innerHTML = '';
+        if (downloadBtn) downloadBtn.disabled = true;
         try {
-            const data = await lyricsManager.fetchLyrics(track);
-            if (String(track.id) !== lyricsForTrackId) return; // track changed meanwhile
+            const data = await lyricsManager.fetchLyrics(track, { force });
+            if (requestVersion !== lyricsRequestVersion || String(track.id) !== lyricsForTrackId) return;
             if (!data || (!data.lines?.length && !data.lyrics)) {
-                if (lyricsStatus) lyricsStatus.textContent = 'No lyrics available for this track.';
+                if (lyricsStatus) lyricsStatus.textContent = 'No lyrics found. You can retry the lookup.';
                 if (lyricsHost) lyricsHost.innerHTML = '';
                 lyricsManager.currentLyrics = null;
                 return;

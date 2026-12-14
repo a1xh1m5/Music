@@ -229,12 +229,18 @@ document.addEventListener('DOMContentLoaded', async () => {
     audioPlayer.addEventListener('play', syncFsPlayIcon);
     audioPlayer.addEventListener('pause', syncFsPlayIcon);
 
-    async function refreshFullscreenLyrics() {
+    let fullscreenLyricsRequest = 0;
+    async function refreshFullscreenLyrics({ force = false } = {}) {
         const host = document.getElementById('fs-lyrics-host');
-        if (!host || !player.currentTrack) return;
-        const data = await lyricsManager.fetchLyrics(player.currentTrack);
+        const track = player.currentTrack;
+        if (!host || !track) return;
+        const requestId = ++fullscreenLyricsRequest;
+        host.innerHTML = '<div class="side-lyrics-plain"><p>Looking up lyrics…</p></div>';
+        const data = await lyricsManager.fetchLyrics(track, { force });
+        if (requestId !== fullscreenLyricsRequest || player.currentTrack?.id !== track.id) return;
         if (!data) {
-            host.innerHTML = '<div class="side-lyrics-plain"><p>No lyrics available for this track.</p></div>';
+            host.innerHTML = '<div class="side-lyrics-plain"><p>No lyrics found for this track.</p><button class="btn-secondary" id="fs-retry-lyrics-btn">Retry lyrics lookup</button></div>';
+            host.querySelector('#fs-retry-lyrics-btn')?.addEventListener('click', () => refreshFullscreenLyrics({ force: true }));
             return;
         }
         lyricsManager.currentLyrics = data;
@@ -322,7 +328,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             stopVisualizer();
         } else {
             const canvas = document.getElementById('fs-visualizer');
-            if (canvas) startVisualizer(canvas, audioPlayer, window.__yukeFsAccent);
+            if (canvas) startVisualizer(canvas, window.__yukeArtworkSource);
         }
     });
     fsVolume?.addEventListener('input', (e) => {

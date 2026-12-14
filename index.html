@@ -48,7 +48,10 @@
         <section id="side-tab-lyrics" class="side-tab-content">
             <div class="side-lyrics-toolbar">
                 <span id="side-lyrics-status">Select a song to see its lyrics.</span>
-                <button id="side-download-lrc-btn" class="btn-secondary" title="Download .lrc">.lrc</button>
+                <div class="side-lyrics-tools">
+                    <button id="side-retry-lyrics-btn" class="btn-secondary" title="Retry lyrics lookup">Retry</button>
+                    <button id="side-download-lrc-btn" class="btn-secondary" title="Download .lrc">.lrc</button>
+                </div>
             </div>
             <div id="side-lyrics-host" class="amll-host"></div>
         </section>
@@ -317,7 +320,10 @@
 
         <div id="page-artist" class="page">
             <header class="detail-header">
-                <img id="artist-detail-image" src="" alt="Artist" class="detail-header-image artist">
+                <div class="detail-media-wrap artist-media-wrap">
+                    <img id="artist-detail-image" src="" alt="Artist" class="detail-header-image artist">
+                    <video id="artist-video-cover" class="detail-header-image detail-header-video artist" autoplay muted loop playsinline hidden></video>
+                </div>
                 <div class="detail-header-info">
                     <h1 class="title" id="artist-detail-name"></h1>
                     <div class="meta" id="artist-detail-meta"></div>
@@ -406,6 +412,16 @@
                     </label>
                 </div>
                 <h3 class="settings-category-title">Audio &amp; Playback</h3>
+                <div class="setting-item">
+                    <div class="info">
+                        <span class="label">TIDAL Stream Format</span>
+                        <span class="description">Shaka handles either adaptive manifest format</span>
+                    </div>
+                    <select id="tidal-manifest-setting">
+                        <option value="MPEG_DASH">DASH</option>
+                        <option value="HLS">HLS</option>
+                    </select>
+                </div>
                 <div class="setting-item">
                     <div class="info">
                         <span class="label">Audio Quality</span>

@@ -55,7 +55,7 @@ export class Player {
                 if (coverEl) this.setCoverArt(track.album?.cover ? this.api.getCoverUrl(track.album.cover, '1280') : null, track);
                 if (titleEl) titleEl.textContent = trackTitle;
                 if (artistEl) artistEl.textContent = trackArtists;
-                document.title = `${trackTitle} • ${track.artist?.name || 'Unknown'}`;
+                document.title = `${trackTitle} • ${track.artist?.name || 'Unknown'} — yuke.`;
                 this._updateNowPlayingMeta(track);
 
                 this.updatePlayingTrackIndicator();
@@ -308,7 +308,7 @@ export class Player {
         this.setCoverArt(track.album?.cover ? this.api.getCoverUrl(track.album.cover, '1280') : null, track);
         document.querySelector('.now-playing-bar .title').textContent = trackTitle;
         document.querySelector('.now-playing-bar .artist').textContent = trackArtists;
-        document.title = `${trackTitle} • ${track.artist?.name || 'Unknown'}`;
+        document.title = `${trackTitle} • ${track.artist?.name || 'Unknown'} — yuke.`;
 
         this.updatePlayingTrackIndicator();
         this.updateMediaSession(track);
@@ -325,7 +325,8 @@ export class Player {
             }
 
             await this._playDescriptor(descriptor, track);
-            this._updateNowPlayingMeta(track, descriptor.source);
+            this.currentPlaybackSource = descriptor.source || track.source || null;
+            this._updateNowPlayingMeta(track, this.currentPlaybackSource);
 
             this.updateMediaSessionPlaybackState();
             this.preloadNextTracks();
@@ -340,7 +341,8 @@ export class Player {
                     const fallback = await this.api.resolvePlayback(track, this.quality, { onlySource: otherSource });
                     if (fallback) {
                         await this._playDescriptor(fallback, track);
-                        this._updateNowPlayingMeta(track, fallback.source);
+                        this.currentPlaybackSource = fallback.source || track.source || null;
+                        this._updateNowPlayingMeta(track, this.currentPlaybackSource);
                         document.querySelector('.now-playing-bar .title').textContent = trackTitle;
                         document.querySelector('.now-playing-bar .artist').textContent = trackArtists;
                         this.updateMediaSessionPlaybackState();
@@ -358,6 +360,7 @@ export class Player {
     playTrackObject(track, options = {}) {
         if (!track) return;
         this._forceSource = options.onlySource || null;
+        this.currentPlaybackSource = options.onlySource || track.source || null;
         this.queue = [track];
         this.shuffledQueue = [track];
         this.originalQueueBeforeShuffle = [track];
