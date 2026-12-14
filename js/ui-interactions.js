@@ -6,8 +6,6 @@ export function initializeUIInteractions(player, api) {
     const sidebarOverlay = document.getElementById('sidebar-overlay');
     const hamburgerBtn = document.getElementById('hamburger-btn');
     const queueBtn = document.getElementById('queue-btn');
-    const queueModalOverlay = document.getElementById('queue-modal-overlay');
-    const closeQueueBtn = document.getElementById('close-queue-btn');
     const queueList = document.getElementById('queue-list');
 
     let draggedQueueIndex = null;
@@ -31,20 +29,10 @@ export function initializeUIInteractions(player, api) {
         }
     });
 
-    // Queue modal
+    // Queue opens in the shared right-hand side panel
     queueBtn.addEventListener('click', () => {
         renderQueue();
-        queueModalOverlay.style.display = 'flex';
-    });
-
-    closeQueueBtn.addEventListener('click', () => {
-        queueModalOverlay.style.display = 'none';
-    });
-
-    queueModalOverlay.addEventListener('click', e => {
-        if (e.target === queueModalOverlay) {
-            queueModalOverlay.style.display = 'none';
-        }
+        window.dispatchEvent(new CustomEvent('yuke:open-side-panel', { detail: { tab: 'queue' } }));
     });
 
     function renderQueue() {

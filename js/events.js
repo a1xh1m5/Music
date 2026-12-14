@@ -133,164 +133,100 @@ export function initializePlayerEvents(player, audioPlayer, scrobbler) {
 function initializeSmoothSliders(audioPlayer, player) {
     const progressBar = document.getElementById('progress-bar');
     const progressFill = document.getElementById('progress-fill');
+    const currentTimeEl = document.getElementById('current-time');
+    const totalDurationEl = document.getElementById('total-duration');
     const volumeBar = document.getElementById('volume-bar');
     const volumeFill = document.getElementById('volume-fill');
+    const fsBar = document.getElementById('fs-progress-bar');
+    const fsFill = document.getElementById('fs-progress-fill');
+    const fsCurrentEl = document.getElementById('fs-current-time');
+    const fsRemainingEl = document.getElementById('fs-remaining-time');
 
-    let isSeeking = false;
-    let wasPlaying = false;
+    let scrubbing = false;
+    let scrubPosition = 0;
     let isAdjustingVolume = false;
 
-    const seek = (bar, event, setter) => {
+    const ratioOf = (bar, clientX) => {
         const rect = bar.getBoundingClientRect();
-        const position = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
-        setter(position);
+        if (!rect.width) return 0;
+        return Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
     };
 
-    // Progress bar with smooth dragging
-    progressBar.addEventListener('mousedown', (e) => {
-        isSeeking = true;
-        wasPlaying = !audioPlayer.paused;
-        if (wasPlaying) audioPlayer.pause();
+    const renderProgress = (position, seconds) => {
+        if (progressFill) progressFill.style.width = `${position * 100}%`;
+        if (currentTimeEl) currentTimeEl.textContent = formatTime(seconds);
+        if (fsFill) fsFill.style.width = `${position * 100}%`;
+        if (fsCurrentEl) fsCurrentEl.textContent = formatTime(seconds);
+        if (fsRemainingEl && isFinite(audioPlayer.duration)) {
+            fsRemainingEl.textContent = '-' + formatTime(Math.max(0, audioPlayer.duration - seconds));
+        }
+    };
 
-        seek(progressBar, e, position => {
-            if (!isNaN(audioPlayer.duration)) {
-                audioPlayer.currentTime = position * audioPlayer.duration;
-                progressFill.style.width = `${position * 100}%`;
-            }
+    // rAF-driven smooth progress (timeupdate only fires ~4Hz)
+    const tick = () => {
+        if (!scrubbing && isFinite(audioPlayer.duration) && audioPlayer.duration > 0) {
+            renderProgress(audioPlayer.currentTime / audioPlayer.duration, audioPlayer.currentTime);
+            if (totalDurationEl) totalDurationEl.textContent = formatTime(audioPlayer.duration);
+        }
+        requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+
+    const bindSeekbar = (bar) => {
+        if (!bar) return;
+        bar.addEventListener('pointerdown', (e) => {
+            if (!isFinite(audioPlayer.duration) || audioPlayer.duration <= 0) return;
+            scrubbing = true;
+            try { bar.setPointerCapture(e.pointerId); } catch {}
+            scrubPosition = ratioOf(bar, e.clientX);
+            bar.classList.add('scrubbing');
+            renderProgress(scrubPosition, scrubPosition * audioPlayer.duration);
+            e.preventDefault();
         });
-    });
-
-    // Touch events for mobile
-    progressBar.addEventListener('touchstart', (e) => {
-        e.preventDefault();
-        isSeeking = true;
-        wasPlaying = !audioPlayer.paused;
-        if (wasPlaying) audioPlayer.pause();
-
-        const touch = e.touches[0];
-        const rect = progressBar.getBoundingClientRect();
-        const position = Math.max(0, Math.min(1, (touch.clientX - rect.left) / rect.width));
-        if (!isNaN(audioPlayer.duration)) {
-            audioPlayer.currentTime = position * audioPlayer.duration;
-            progressFill.style.width = `${position * 100}%`;
-        }
-    });
-
-    document.addEventListener('mousemove', (e) => {
-        if (isSeeking) {
-            seek(progressBar, e, position => {
-                if (!isNaN(audioPlayer.duration)) {
-                    audioPlayer.currentTime = position * audioPlayer.duration;
-                    progressFill.style.width = `${position * 100}%`;
-                }
-            });
-        }
-
-        if (isAdjustingVolume) {
-            seek(volumeBar, e, position => {
-                audioPlayer.volume = position;
-                volumeFill.style.width = `${position * 100}%`;
-                volumeBar.style.setProperty('--volume-level', `${position * 100}%`);
-                localStorage.setItem('volume', position);
-            });
-        }
-    });
-
-    document.addEventListener('touchmove', (e) => {
-        if (isSeeking) {
-            const touch = e.touches[0];
-            const rect = progressBar.getBoundingClientRect();
-            const position = Math.max(0, Math.min(1, (touch.clientX - rect.left) / rect.width));
-            if (!isNaN(audioPlayer.duration)) {
-                audioPlayer.currentTime = position * audioPlayer.duration;
-                progressFill.style.width = `${position * 100}%`;
-            }
-        }
-
-        if (isAdjustingVolume) {
-            const touch = e.touches[0];
-            const rect = volumeBar.getBoundingClientRect();
-            const position = Math.max(0, Math.min(1, (touch.clientX - rect.left) / rect.width));
-            audioPlayer.volume = position;
-            volumeFill.style.width = `${position * 100}%`;
-            volumeBar.style.setProperty('--volume-level', `${position * 100}%`);
-            localStorage.setItem('volume', position);
-        }
-    });
-
-    document.addEventListener('mouseup', (e) => {
-        if (isSeeking) {
-            seek(progressBar, e, position => {
-                if (!isNaN(audioPlayer.duration)) {
-                    audioPlayer.currentTime = position * audioPlayer.duration;
-                    player.updateMediaSessionPositionState();
-                    if (wasPlaying) audioPlayer.play();
-                }
-            });
-            isSeeking = false;
-        }
-
-        if (isAdjustingVolume) {
-            isAdjustingVolume = false;
-        }
-    });
-
-    document.addEventListener('touchend', (e) => {
-        if (isSeeking) {
-            if (!isNaN(audioPlayer.duration)) {
-                player.updateMediaSessionPositionState();
-                if (wasPlaying) audioPlayer.play();
-            }
-            isSeeking = false;
-        }
-
-        if (isAdjustingVolume) {
-            isAdjustingVolume = false;
-        }
-    });
-
-    progressBar.addEventListener('click', e => {
-        if (!isSeeking) {
-            seek(progressBar, e, position => {
-                if (!isNaN(audioPlayer.duration)) {
-                    audioPlayer.currentTime = position * audioPlayer.duration;
-                    player.updateMediaSessionPositionState();
-                }
-            });
-        }
-    });
-
-    volumeBar.addEventListener('mousedown', (e) => {
-        isAdjustingVolume = true;
-        seek(volumeBar, e, position => {
-            audioPlayer.volume = position;
-            volumeFill.style.width = `${position * 100}%`;
-            volumeBar.style.setProperty('--volume-level', `${position * 100}%`);
-            localStorage.setItem('volume', position);
+        bar.addEventListener('pointermove', (e) => {
+            if (!scrubbing) return;
+            scrubPosition = ratioOf(bar, e.clientX);
+            renderProgress(scrubPosition, scrubPosition * audioPlayer.duration);
         });
-    });
+        const commit = (e) => {
+            if (!scrubbing) return;
+            scrubbing = false;
+            bar.classList.remove('scrubbing');
+            if (isFinite(audioPlayer.duration) && audioPlayer.duration > 0) {
+                // seek once, on release - no stutter during the drag
+                audioPlayer.currentTime = scrubPosition * audioPlayer.duration;
+                player.updateMediaSessionPositionState?.();
+            }
+        };
+        bar.addEventListener('pointerup', commit);
+        bar.addEventListener('pointercancel', commit);
+    };
+    bindSeekbar(progressBar);
+    bindSeekbar(fsBar);
 
-    volumeBar.addEventListener('touchstart', (e) => {
-        e.preventDefault();
-        isAdjustingVolume = true;
-        const touch = e.touches[0];
-        const rect = volumeBar.getBoundingClientRect();
-        const position = Math.max(0, Math.min(1, (touch.clientX - rect.left) / rect.width));
+    const setVolume = (position) => {
         audioPlayer.volume = position;
-        volumeFill.style.width = `${position * 100}%`;
-        volumeBar.style.setProperty('--volume-level', `${position * 100}%`);
-        localStorage.setItem('volume', position);
-    });
-    volumeBar.addEventListener('click', e => {
-        if (!isAdjustingVolume) {
-            seek(volumeBar, e, position => {
-                audioPlayer.volume = position;
-                volumeFill.style.width = `${position * 100}%`;
-                volumeBar.style.setProperty('--volume-level', `${position * 100}%`);
-                localStorage.setItem('volume', position);
-            });
-        }
-    });
+        if (volumeFill) volumeFill.style.width = `${position * 100}%`;
+        if (volumeBar) volumeBar.style.setProperty('--volume-level', `${position * 100}%`);
+        try { localStorage.setItem('volume', String(position)); } catch {}
+        const fsVolume = document.getElementById('fs-volume');
+        if (fsVolume && document.activeElement !== fsVolume) fsVolume.value = String(position);
+    };
+
+    if (volumeBar) {
+        volumeBar.addEventListener('pointerdown', (e) => {
+            isAdjustingVolume = true;
+            try { volumeBar.setPointerCapture(e.pointerId); } catch {}
+            setVolume(ratioOf(volumeBar, e.clientX));
+            e.preventDefault();
+        });
+        volumeBar.addEventListener('pointermove', (e) => {
+            if (isAdjustingVolume) setVolume(ratioOf(volumeBar, e.clientX));
+        });
+        const endVolume = () => { isAdjustingVolume = false; };
+        volumeBar.addEventListener('pointerup', endVolume);
+        volumeBar.addEventListener('pointercancel', endVolume);
+    }
 }
 
 export function initializeTrackInteractions(player, api, mainContent, contextMenu, lyricsManager) {
@@ -381,6 +317,16 @@ export function initializeTrackInteractions(player, api, mainContent, contextMen
             showNotification(`Added to queue: ${contextTrack.title}`);
         } else if (action === 'download' && contextTrack) {
             await downloadTrackWithMetadata(contextTrack, player.quality, api, lyricsManager);
+        } else if (action === 'play-deezer' && contextTrack) {
+            try {
+                const deezerTrack = await api.resolveDeezerVersion(contextTrack);
+                showNotification(`Playing on Deezer: ${deezerTrack.title}`);
+                player.playTrackObject(deezerTrack, { onlySource: 'deezer' });
+            } catch (error) {
+                showNotification(error.message || 'Could not find this track on Deezer');
+            }
+        } else if (action === 'add-to-library' && contextTrack) {
+            window.dispatchEvent(new CustomEvent('yuke:add-to-library', { detail: { track: contextTrack } }));
         }
 
         contextMenu.style.display = 'none';

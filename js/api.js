@@ -781,11 +781,13 @@ export class LosslessAPI {
     }
 
     async _getTrackTidal(id, quality = 'LOSSLESS') {
+        // /track/ has no Atmos quality; Atmos is served via /trackManifests/
+        const apiQuality = quality === 'DOLBY_ATMOS' ? 'LOSSLESS' : quality;
         const cacheKey = `tidal:${id}_${quality}`;
         const cached = await this.cache.get('track', cacheKey);
         if (cached) return cached;
 
-        const response = await this.fetchWithRetry(`/track/?id=${id}&quality=${quality}`);
+        const response = await this.fetchWithRetry(`/track/?id=${id}&quality=${apiQuality}`);
         const jsonResponse = await response.json();
         const result = this.parseTrackLookup(this.normalizeTrackResponse(jsonResponse));
         result.source = 'tidal';
@@ -871,6 +873,7 @@ export class LosslessAPI {
     // the 202 playback-queue response by polling statusUrl.
     async _getTrackManifestsUri(tidalId, quality = 'LOSSLESS') {
         const formatsByQuality = {
+            DOLBY_ATMOS: ['EAC3_JOC'],
             HI_RES_LOSSLESS: ['FLAC_HIRES', 'FLAC'],
             LOSSLESS: ['FLAC'],
             HIGH: ['AACLC', 'HEAACV1'],
@@ -965,6 +968,23 @@ export class LosslessAPI {
     // { kind: 'dash'|'hls'|'direct', url, mimeType?, source }
     // Sources are tried in the configured order (options.onlySource to
     // force one); the first that resolves wins.
+    // Find the Deezer version of a (usually TIDAL) track: exact ISRC
+    // match first, then title+artist. Returns a normalized Deezer track.
+    async resolveDeezerVersion(track) {
+        const base = sourceSettings.getDeezerBase();
+        if (!base) throw new Error('Deezer is not configured in Settings');
+        if (!track) throw new Error('No track selected');
+        const meta = this._metaFromTrack(track);
+        const found = await findDeezerStreamUrl(base, meta).catch(() => null);
+        if (found?.track) return found.track;
+        // findDeezerStreamUrl only returns when a streamUrl resolved;
+        // fall back to a plain search hit (playback will resolve again).
+        const byText = await searchDeezer(base, 'tracks', `${meta.title} ${meta.artistName}`.trim()).catch(() => null);
+        const first = byText?.items?.[0];
+        if (!first) throw new Error('No Deezer match found for this track');
+        return first;
+    }
+
     async resolvePlayback(trackOrId, quality = 'LOSSLESS', options = {}) {
         const { trackObj, id } = this._parseTrackArg(trackOrId);
         const effectiveTrack = trackObj || { id, source: isDeezerId(id) ? 'deezer' : 'tidal' };

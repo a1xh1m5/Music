@@ -28,31 +28,96 @@
             <li data-action="play-next">Play Next</li>
             <li data-action="add-to-queue">Add to Queue</li>
             <li data-action="download">Download</li>
+            <li data-action="play-deezer">Play on Deezer</li>
+            <li data-action="add-to-library">Add to Library Playlist…</li>
         </ul>
     </div>
-    <div id="queue-modal-overlay" style="display: none;">
-        <div id="queue-modal">
-            <div id="queue-modal-header">
-                <h3>Queue</h3>
-                <button id="close-queue-btn">&times;</button>
+
+    <div id="side-panel-scrim"></div>
+    <aside id="side-panel" class="side-panel" aria-hidden="true">
+        <div class="side-panel-header">
+            <div class="side-tabs" role="tablist">
+                <button class="side-tab active" data-side-tab="queue" role="tab">Queue</button>
+                <button class="side-tab" data-side-tab="lyrics" role="tab">Lyrics</button>
             </div>
-            <div id="queue-list"></div>
+            <button id="close-side-panel-btn" title="Close">&times;</button>
         </div>
-    </div>
+        <section id="side-tab-queue" class="side-tab-content active">
+            <div id="queue-list"></div>
+        </section>
+        <section id="side-tab-lyrics" class="side-tab-content">
+            <div class="side-lyrics-toolbar">
+                <span id="side-lyrics-status">Select a song to see its lyrics.</span>
+                <button id="side-download-lrc-btn" class="btn-secondary" title="Download .lrc">.lrc</button>
+            </div>
+            <div id="side-lyrics-host" class="amll-host"></div>
+        </section>
+    </aside>
 
 <div id="fullscreen-cover-overlay" style="display: none;">
-    <div class="fullscreen-cover-content">
+    <div class="fullscreen-cover-content fs-player">
         <button id="close-fullscreen-cover-btn" title="Close">&times;</button>
-        <img id="fullscreen-cover-image" src="" alt="Album Cover">
-        <div class="fullscreen-track-info">
-            <h2 id="fullscreen-track-title"></h2>
-            <h3 id="fullscreen-track-artist"></h3>
-            <div id="fullscreen-next-track" style="display: none;">
-                <span class="label">Up Next: </span>
-                <span class="value"></span>
+        <div class="fs-media">
+            <video id="fs-video-cover" class="fs-video-cover" autoplay muted loop playsinline hidden></video>
+            <img id="fullscreen-cover-image" src="" alt="Album Cover">
+        </div>
+        <div class="fs-main">
+            <div class="fs-mobile-head">
+                <img id="fs-mini-cover" alt="">
+                <div class="fs-mobile-head-text">
+                    <div id="fs-mobile-title"></div>
+                    <div id="fs-mobile-artist"></div>
+                </div>
+            </div>
+            <div id="fs-lyrics-host" class="amll-host fs-lyrics-host"></div>
+            <div class="fs-info">
+                <h2 id="fullscreen-track-title"></h2>
+                <h3 id="fullscreen-track-artist"></h3>
+                <div class="fs-meta">
+                    <span class="source-badge" id="fs-source" hidden></span>
+                    <span id="fs-album-name"></span>
+                </div>
+                <div id="fullscreen-next-track" style="display: none;">
+                    <span class="label">Up Next: </span>
+                    <span class="value"></span>
+                </div>
+            </div>
+            <div class="fs-progress-row">
+                <div id="fs-progress-bar" class="progress-bar fs-progress-bar">
+                    <div id="fs-progress-fill" class="progress-fill"></div>
+                </div>
+                <div class="fs-times">
+                    <span id="fs-current-time">0:00</span>
+                    <span id="fs-remaining-time">-0:00</span>
+                </div>
+            </div>
+            <div class="fs-transport">
+                <button id="fs-shuffle-btn" title="Shuffle"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m18 14 4 4-4 4"/><path d="m18 2 4 4-4 4"/><path d="M2 18h1.973a4 4 0 0 0 3.3-1.7l5.454-8.6a4 4 0 0 1 3.3-1.7H22"/><path d="M2 6h1.972a4 4 0 0 1 3.6 2.2"/><path d="M22 18h-6.041a4 4 0 0 1-3.3-1.8l-.359-.45"/></svg></button>
+                <button id="fs-prev-btn" title="Previous"><svg xmlns="http://www.w3.org/2000/svg" width="30" height="30" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="19 20 9 12 19 4 19 20"></polygon><line x1="5" x2="5" y1="19" y2="5"></line></svg></button>
+                <button id="fs-play-btn" class="fs-play-btn" title="Play/Pause"></button>
+                <button id="fs-next-btn" title="Next"><svg xmlns="http://www.w3.org/2000/svg" width="30" height="30" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 4 15 12 5 20 5 4"></polygon><line x1="19" x2="19" y1="5" y2="19"></line></svg></button>
+                <button id="fs-repeat-btn" title="Repeat"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg></button>
+            </div>
+            <div class="fs-volume-row">
+                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon></svg>
+                <input type="range" id="fs-volume" min="0" max="1" step="0.01" value="0.8">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path></svg>
+            </div>
+            <div class="fs-actions">
+                <button id="fs-lyrics-btn" title="Lyrics">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16"></path><path d="M4 12h16"></path><path d="M5 18h9"></path><path d="M19.5 15.5 16 12l3.5-3.5"></path><path d="M16 12h5"></path></svg>
+                </button>
+                <button id="fs-download-btn" title="Download current track">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                </button>
+                <button id="fs-cast-btn" title="Cast">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 8V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6"></path><path d="M2 12a9 9 0 0 1 9 9"></path><path d="M2 17a5 5 0 0 1 5 5"></path><path d="M2 22h.01"></path></svg>
+                </button>
+                <button id="fs-queue-btn" title="Queue">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h.01"/><path d="M3 12h.01"/><path d="M3 18h.01"/><path d="M8 5h13"/><path d="M8 12h13"/><path d="M8 18h13"/></svg>
+                </button>
             </div>
         </div>
-        <div class="fullscreen-controls"></div>
     </div>
 </div>
 
@@ -81,6 +146,12 @@
                         <a href="#home">
                             <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
                             <span>Home</span>
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a href="#library">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/></svg>
+                            <span>Library</span>
                         </a>
                     </li>
                     <li class="nav-item">
@@ -126,18 +197,62 @@
         </header>
 
         <div id="page-home" class="page">
+            <div class="home-tabs" role="tablist" aria-label="Home sections">
+                <button class="home-tab active" data-home-tab="home" role="tab">Home</button>
+                <button class="home-tab" data-home-tab="hot" role="tab">Hot &amp; New</button>
+                <button class="home-tab" data-home-tab="editor" role="tab">Editor's Picks</button>
+            </div>
+            <div id="home-welcome" class="home-welcome" hidden>
+                <div class="home-welcome-icon">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+                </div>
+                <h2>Welcome to yuke.</h2>
+                <p>Configure a TIDAL or Deezer instance in Settings, then search for your favorite songs to get recommendations.</p>
+            </div>
             <section class="content-section">
-                <h2 class="section-title">Recent Albums</h2>
-                <div class="card-grid" id="home-recent-albums"></div>
+                <h2 class="section-title" id="home-songs-title">Recommended Songs</h2>
+                <div class="track-list" id="home-recommended-tracks"></div>
             </section>
             <section class="content-section">
-                <h2 class="section-title">Recent Playlists</h2>
-                <div class="card-grid" id="home-recent-playlists"></div>
+                <h2 class="section-title" id="home-albums-title">Recommended Albums</h2>
+                <div class="card-grid" id="home-recommended-albums"></div>
             </section>
             <section class="content-section">
-                <h2 class="section-title">Recent Artists</h2>
-                <div class="card-grid" id="home-recent-artists"></div>
+                <h2 class="section-title" id="home-artists-title">Recommended Artists</h2>
+                <div class="card-grid" id="home-recommended-artists"></div>
             </section>
+        </div>
+
+        <div id="page-library" class="page">
+            <h2 class="section-title">Library</h2>
+            <div class="library-create">
+                <form id="library-new-folder-form" class="library-create-form">
+                    <input type="text" id="library-folder-name" placeholder="New folder name" maxlength="60">
+                    <button type="submit" class="btn-secondary">Create Folder</button>
+                </form>
+                <form id="library-new-playlist-form" class="library-create-form">
+                    <input type="text" id="library-playlist-name" placeholder="New playlist name" maxlength="60">
+                    <select id="library-playlist-folder"></select>
+                    <button type="submit" class="btn-secondary">Create Playlist</button>
+                </form>
+                <div class="library-csv-actions">
+                    <label class="btn-secondary library-import-label" for="library-import-file">Import CSV</label>
+                    <input type="file" id="library-import-file" accept=".csv,text/csv" hidden>
+                    <button type="button" class="btn-secondary" id="library-export-all-btn">Export Library CSV</button>
+                </div>
+            </div>
+            <div id="library-content"></div>
+        </div>
+
+        <div id="library-picker-modal" class="library-picker-modal" hidden>
+            <div class="library-picker-card">
+                <div class="library-picker-header">
+                    <h3>Add to Playlist</h3>
+                    <button id="library-picker-close" title="Close">&times;</button>
+                </div>
+                <div id="library-picker-track"></div>
+                <div id="library-picker-list"></div>
+            </div>
         </div>
 
         <div id="page-search" class="page">
@@ -164,7 +279,10 @@
 
         <div id="page-album" class="page">
             <header class="detail-header">
-                <img id="album-detail-image" src="" alt="" class="detail-header-image">
+                <div class="detail-media-wrap">
+                    <img id="album-detail-image" src="" alt="" class="detail-header-image">
+                    <video id="album-video-cover" class="detail-header-image detail-header-video" autoplay muted loop playsinline hidden></video>
+                </div>
                 <div class="detail-header-info">
                     <h1 class="title" id="album-detail-title"></h1>
                     <div class="meta" id="album-detail-meta"></div>
@@ -228,6 +346,7 @@
         <div id="page-settings" class="page">
             <h2 class="section-title">Settings</h2>
             <div class="settings-list">
+                <h3 class="settings-category-title">Appearance</h3>
                 <div class="setting-item">
                     <div class="info">
                         <span class="label">Theme</span>
@@ -263,6 +382,7 @@
                         <span class="slider"></span>
                     </label>
                 </div>
+                <h3 class="settings-category-title">Scrobbling</h3>
                 <div class="setting-item">
                     <div class="info">
                         <span class="label">Last.fm Scrobbling</span>
@@ -282,12 +402,15 @@
                         <span class="slider"></span>
                     </label>
                 </div>
+                <h3 class="settings-category-title">Audio &amp; Playback</h3>
                 <div class="setting-item">
                     <div class="info">
                         <span class="label">Audio Quality</span>
-                        <span class="description">Quality for streaming and downloads</span>
+                        <span class="description">TIDAL streaming quality. Deezer playback ignores this setting.</span>
                     </div>
                     <select id="quality-setting">
+                        <option value="DOLBY_ATMOS">Dolby Atmos</option>
+                        <option value="HI_RES_LOSSLESS">Hi-Res Lossless (24-bit)</option>
                         <option value="LOSSLESS">FLAC (Lossless)</option>
                         <option value="HIGH">AAC 320kbps</option>
                         <option value="LOW">AAC 96kbps</option>
@@ -299,6 +422,7 @@
                         <span class="description">Choose what shows when you click the album art</span>
                     </div>
                     <select id="now-playing-mode">
+                        <option value="fullscreen">Full Screen Player</option>
                         <option value="album">Show Album</option>
                         <option value="cover">Enlarged Cover</option>
                         <option value="lyrics">Lyrics Panel</option>
@@ -317,21 +441,22 @@
                 </div>
                 <div class="setting-item">
                     <div class="info">
-                        <span class="label">Download Lyrics</span>
-                        <span class="description">Include .lrc files when downloading tracks/albums</span>
-                    </div>
-                    <label class="toggle-switch">
-                        <input type="checkbox" id="download-lyrics-toggle">
-                        <span class="slider"></span>
-                    </label>
-                </div>
-                <div class="setting-item">
-                    <div class="info">
                         <span class="label">Gapless Playback</span>
                         <span class="description">Play audio without interruption between tracks</span>
                     </div>
                     <label class="toggle-switch">
                         <input type="checkbox" checked>
+                        <span class="slider"></span>
+                    </label>
+                </div>
+                <h3 class="settings-category-title">Downloads &amp; Lyrics</h3>
+                <div class="setting-item">
+                    <div class="info">
+                        <span class="label">Download Lyrics</span>
+                        <span class="description">Include .lrc files when downloading tracks/albums</span>
+                    </div>
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="download-lyrics-toggle">
                         <span class="slider"></span>
                     </label>
                 </div>
@@ -349,6 +474,7 @@
                     </div>
                     <input type="text" id="zip-folder-template" class="template-input" placeholder="{albumTitle} - {albumArtist}">
                 </div>
+                <h3 class="settings-category-title">Other</h3>
                 <div class="setting-item">
                     <div class="info">
                         <span class="label">Keyboard Shortcuts</span>
@@ -363,6 +489,7 @@
                     </div>
                     <button id="clear-cache-btn" class="btn-secondary">Clear Cache</button>
                 </div>
+                <h3 class="settings-category-title">Instances</h3>
                 <div id="source-manager">
                     <div class="setting-item" style="padding-bottom: 1rem; border: none;">
                         <div class="info">

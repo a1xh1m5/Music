@@ -1,6 +1,8 @@
 //js/ui.js
 import { SVG_PLAY, SVG_DOWNLOAD, SVG_MENU, formatTime, createPlaceholder, trackDataStore, hasExplicitContent, getTrackArtists, getTrackTitle, calculateTotalDuration, formatDuration } from './utils.js';
 import { recentActivityManager, backgroundSettings, trackListSettings } from './storage.js';
+import { tidalVideoCoverUrl, resolveAppleEditorialVideo, playAnimatedArtwork, stopAnimatedArtwork } from './animated-artwork.js';
+import { LibraryStore, LIBRARY_PLAYLIST_PREFIX } from './library.js';
 
 export class UIRenderer {
     constructor(api, player) {
@@ -373,34 +375,77 @@ export class UIRenderer {
         const title = document.getElementById('fullscreen-track-title');
         const artist = document.getElementById('fullscreen-track-artist');
         const nextTrackEl = document.getElementById('fullscreen-next-track');
-        
+
         const coverUrl = this.api.getCoverUrl(track.album?.cover, '1280');
 
         image.src = coverUrl;
         title.textContent = track.title;
         artist.textContent = track.artist?.name || 'Unknown Artist';
 
+        const mobileTitle = document.getElementById('fs-mobile-title');
+        const mobileArtist = document.getElementById('fs-mobile-artist');
+        const mobileCover = document.getElementById('fs-mini-cover');
+        if (mobileTitle) mobileTitle.textContent = track.title;
+        if (mobileArtist) mobileArtist.textContent = track.artist?.name || 'Unknown Artist';
+        if (mobileCover) mobileCover.src = this.api.getCoverUrl(track.album?.cover, '160');
+
+        const sourceEl = document.getElementById('fs-source');
+        if (sourceEl) {
+            if (track.source) {
+                sourceEl.hidden = false;
+                sourceEl.textContent = track.source === 'deezer' ? 'Deezer' : 'Tidal';
+                sourceEl.className = `source-badge ${track.source}`;
+            } else {
+                sourceEl.hidden = true;
+            }
+        }
+        const albumNameEl = document.getElementById('fs-album-name');
+        if (albumNameEl) albumNameEl.textContent = track.album?.title || '';
+
         if (nextTrack) {
             nextTrackEl.style.display = 'flex';
             nextTrackEl.querySelector('.value').textContent = `${nextTrack.title} • ${nextTrack.artist?.name || 'Unknown'}`;
-            
-            // Replay animation
             nextTrackEl.classList.remove('animate-in');
-            void nextTrackEl.offsetWidth; // Trigger reflow
+            void nextTrackEl.offsetWidth;
             nextTrackEl.classList.add('animate-in');
         } else {
             nextTrackEl.style.display = 'none';
             nextTrackEl.classList.remove('animate-in');
         }
 
-        // Set the background image via CSS variable for the pseudo-element to use
         overlay.style.setProperty('--bg-image', `url('${coverUrl}')`);
-        
+        this.applyAlbumAccent(track.album || {}, overlay, coverUrl);
+
+        // Animated artwork: TIDAL videoCover MP4, else Apple editorialVideo
+        const videoEl = document.getElementById('fs-video-cover');
+        stopAnimatedArtwork(videoEl);
+        const animatedUrl = track.album?.videoCover ? tidalVideoCoverUrl(track.album.videoCover) : null;
+        if (animatedUrl) {
+            playAnimatedArtwork(videoEl, animatedUrl).catch(() => {});
+        } else if (track.album?.title && track.album?.id) {
+            resolveAppleEditorialVideo(track.artist?.name, track.album.title)
+                .then(url => {
+                    const currentOverlay = document.getElementById('fullscreen-cover-overlay');
+                    if (url && currentOverlay && currentOverlay.style.display !== 'none') {
+                        return playAnimatedArtwork(videoEl, url);
+                    }
+                    return false;
+                })
+                .catch(() => {});
+        }
+
         overlay.style.display = 'flex';
     }
 
     closeFullscreenCover() {
-        document.getElementById('fullscreen-cover-overlay').style.display = 'none';
+        const overlay = document.getElementById('fullscreen-cover-overlay');
+        stopAnimatedArtwork(document.getElementById('fs-video-cover'));
+        if (overlay) overlay.style.display = 'none';
+    }
+
+    get isFullscreenOpen() {
+        const overlay = document.getElementById('fullscreen-cover-overlay');
+        return !!overlay && overlay.style.display !== 'none';
     }
 
     showPage(pageId) {
@@ -427,25 +472,125 @@ export class UIRenderer {
 
     async renderHomePage() {
         this.showPage('home');
-        const recents = recentActivityManager.getRecents();
+        this._homeTab = this._homeTab || 'home';
 
-        const albumsContainer = document.getElementById('home-recent-albums');
-        const artistsContainer = document.getElementById('home-recent-artists');
-        const playlistsContainer = document.getElementById('home-recent-playlists');
+        document.querySelectorAll('.home-tab').forEach(tab => {
+            tab.classList.toggle('active', tab.dataset.homeTab === this._homeTab);
+            tab.onclick = () => {
+                this._homeTab = tab.dataset.homeTab;
+                document.querySelectorAll('.home-tab').forEach(t => t.classList.toggle('active', t === tab));
+                this.renderHomeTab();
+            };
+        });
 
-        albumsContainer.innerHTML = recents.albums.length
-            ? recents.albums.map(album => this.createAlbumCardHTML(album)).join('')
-            : createPlaceholder("You haven't viewed any albums yet. Search for music to get started!");
+        await this.renderHomeTab();
+    }
 
-        artistsContainer.innerHTML = recents.artists.length
-            ? recents.artists.map(artist => this.createArtistCardHTML(artist)).join('')
-            : createPlaceholder("You haven't viewed any artists yet. Search for music to get started!");
+    async renderHomeTab() {
+        const seeds = {
+            home: { songs: 'top hits', albums: 'greatest albums', artists: 'top artists', songsTitle: 'Recommended Songs', albumsTitle: 'Recommended Albums', artistsTitle: 'Recommended Artists' },
+            hot: { songs: 'new music 2026', albums: 'new albums 2026', artists: '2026 hits', songsTitle: 'Hot Songs', albumsTitle: 'New Albums', artistsTitle: 'Trending Artists' },
+            editor: { songs: 'essential songs', albums: 'abbey road', artists: 'legendary artists', songsTitle: "Editor's Picks — Songs", albumsTitle: "Editor's Picks — Albums", artistsTitle: "Editor's Picks — Artists" }
+        }[this._homeTab || 'home'];
 
-        if (playlistsContainer) {
-            playlistsContainer.innerHTML = recents.playlists && recents.playlists.length
-                ? recents.playlists.map(playlist => this.createPlaylistCardHTML(playlist)).join('')
-                : createPlaceholder("You haven't viewed any playlists yet. Search for music to get started!");
+        const tracksContainer = document.getElementById('home-recommended-tracks');
+        const albumsContainer = document.getElementById('home-recommended-albums');
+        const artistsContainer = document.getElementById('home-recommended-artists');
+        const welcomeEl = document.getElementById('home-welcome');
+        if (!tracksContainer || !albumsContainer || !artistsContainer) return;
+
+        document.getElementById('home-songs-title').textContent = seeds.songsTitle;
+        document.getElementById('home-albums-title').textContent = seeds.albumsTitle;
+        document.getElementById('home-artists-title').textContent = seeds.artistsTitle;
+
+        tracksContainer.innerHTML = this.createSkeletonTracks(6, true);
+        albumsContainer.innerHTML = this.createSkeletonCards(5, false);
+        artistsContainer.innerHTML = this.createSkeletonCards(5, true);
+
+        const abort = this._homeAbortController;
+        if (abort) abort.abort();
+        this._homeAbortController = new AbortController();
+        const signal = this._homeAbortController.signal;
+
+        try {
+            const [tracksResult, albumsResult, artistsResult] = await Promise.all([
+                this.api.searchTracks(seeds.songs, { signal }).catch(() => ({ items: [] })),
+                this.api.searchAlbums(seeds.albums, { signal }).catch(() => ({ items: [] })),
+                this.api.searchArtists(seeds.artists, { signal }).catch(() => ({ items: [] }))
+            ]);
+
+            const tracks = (tracksResult.items || []).slice(0, 6);
+            const albums = (albumsResult.items || []).slice(0, 5);
+            const artists = (artistsResult.items || []).slice(0, 5);
+            const hasAnything = tracks.length || albums.length || artists.length;
+
+            if (welcomeEl) welcomeEl.hidden = hasAnything;
+
+            if (tracks.length) {
+                this.renderListWithTracks(tracksContainer, tracks, true);
+            } else {
+                tracksContainer.innerHTML = createPlaceholder('No songs found.');
+            }
+            albumsContainer.innerHTML = albums.length
+                ? albums.map(album => this.createAlbumCardHTML(album)).join('')
+                : createPlaceholder('No albums found.');
+            artistsContainer.innerHTML = artists.length
+                ? artists.map(artist => this.createArtistCardHTML(artist)).join('')
+                : createPlaceholder('No artists found.');
+        } catch (error) {
+            if (error.name === 'AbortError') return;
+            console.error('Home recommendations failed:', error);
+            if (welcomeEl) welcomeEl.hidden = false;
         }
+    }
+
+    async renderLibraryPage(store) {
+        this.showPage('library');
+        const content = document.getElementById('library-content');
+        const folderSelect = document.getElementById('library-playlist-folder');
+        if (!content) return;
+        store = store || window.yukeLibraryStore || new LibraryStore();
+
+        if (folderSelect) {
+            folderSelect.innerHTML = '<option value="">No folder</option>' +
+                store.data.folders.map(f => `<option value="${f.id}">${f.name}</option>`).join('');
+        }
+
+        const playlistRow = (playlist) => `
+            <div class="library-playlist-row">
+                <a class="library-playlist-name" href="#playlist/${playlist.id}">${playlist.name}</a>
+                <span class="library-playlist-count">${playlist.tracks.length} tracks</span>
+                <button class="library-row-btn" data-export-playlist="${playlist.id}" title="Export CSV">Export</button>
+                <button class="library-row-btn" data-delete-playlist="${playlist.id}" title="Delete playlist">Delete</button>
+            </div>`;
+
+        if (!store.data.folders.length && !store.data.playlists.length) {
+            content.innerHTML = createPlaceholder('Your library is empty. Create a folder or playlist, or add songs with the track menu (⋯ → Add to Library Playlist).');
+            return;
+        }
+
+        const filedIds = new Set();
+        let html = '';
+        for (const folder of store.data.folders) {
+            const playlists = folder.playlistIds.map(id => store.getPlaylist(id)).filter(Boolean);
+            playlists.forEach(p => filedIds.add(p.id));
+            html += `<section class="library-folder">
+                <h3 class="library-folder-title">${folder.name}
+                    <button class="library-row-btn" data-delete-folder="${folder.id}" title="Delete folder">Delete folder</button>
+                </h3>
+                ${playlists.length ? playlists.map(playlistRow).join('') : '<div class="placeholder-text">No playlists in this folder.</div>'}
+            </section>`;
+        }
+
+        const unfiled = store.data.playlists.filter(p => !filedIds.has(p.id));
+        if (unfiled.length) {
+            html += `<section class="library-folder">
+                <h3 class="library-folder-title">Playlists</h3>
+                ${unfiled.map(playlistRow).join('')}
+            </section>`;
+        }
+
+        content.innerHTML = html;
     }
 
     async renderSearchPage(query) {
@@ -537,6 +682,83 @@ export class UIRenderer {
         }
     }
 
+    // Accent color from the artwork (vibrantColor if present, else a
+    // sampled dominant color) so Play/Download buttons match the album.
+    async applyAlbumAccent(album, container, coverUrl) {
+        if (!container) return;
+        let color = album?.vibrantColor || null;
+        if (!color && coverUrl) {
+            color = await this.sampleCoverColor(coverUrl).catch(() => null);
+        }
+        if (!color) {
+            container.style.removeProperty('--album-accent');
+            container.style.removeProperty('--album-accent-fg');
+            return;
+        }
+        container.style.setProperty('--album-accent', color);
+        container.style.setProperty('--album-accent-fg', this._contrastForeground(color));
+    }
+
+    _contrastForeground(color) {
+        let r = 255, g = 255, b = 255;
+        if (typeof color === 'string') {
+            const hex = color.match(/^#([0-9a-f]{6})$/i);
+            const rgb = color.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+            if (hex) {
+                const n = parseInt(hex[1], 16);
+                r = (n >> 16) & 255; g = (n >> 8) & 255; b = n & 255;
+            } else if (rgb) {
+                r = +rgb[1]; g = +rgb[2]; b = +rgb[3];
+            }
+        }
+        const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+        return luminance > 0.62 ? '#191919' : '#ffffff';
+    }
+
+    sampleCoverColor(url) {
+        return new Promise((resolve) => {
+            const img = new Image();
+            img.crossOrigin = 'anonymous';
+            img.onload = () => {
+                try {
+                    const size = 24;
+                    const canvas = document.createElement('canvas');
+                    canvas.width = size; canvas.height = size;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0, size, size);
+                    const pixels = ctx.getImageData(0, 0, size, size).data;
+                    let r = 0, g = 0, b = 0, count = 0;
+                    for (let i = 0; i < pixels.length; i += 4) {
+                        const pr = pixels[i], pg = pixels[i + 1], pb = pixels[i + 2];
+                        const max = Math.max(pr, pg, pb), min = Math.min(pr, pg, pb);
+                        if (max - min < 24) continue; // skip near-grays
+                        r += pr; g += pg; b += pb; count++;
+                    }
+                    if (!count) return resolve(null);
+                    resolve(`rgb(${Math.round(r / count)}, ${Math.round(g / count)}, ${Math.round(b / count)})`);
+                } catch {
+                    resolve(null);
+                }
+            };
+            img.onerror = () => resolve(null);
+            img.src = url;
+        });
+    }
+
+    async playAlbumAnimatedArtwork(album) {
+        const videoEl = document.getElementById('album-video-cover');
+        if (!videoEl || !album) return;
+        let url = album.videoCover ? tidalVideoCoverUrl(album.videoCover) : null;
+        if (!url) {
+            url = await resolveAppleEditorialVideo(album.artist?.name, album.title).catch(() => null);
+        }
+        if (!url) return;
+        const started = await playAnimatedArtwork(videoEl, url);
+        if (started) {
+            document.getElementById('page-album')?.classList.add('has-video-art');
+        }
+    }
+
     async renderAlbumPage(albumId) {
         this.showPage('album');
 
@@ -552,6 +774,8 @@ export class UIRenderer {
 
         imageEl.src = '';
         imageEl.style.backgroundColor = 'var(--muted)';
+        stopAnimatedArtwork(document.getElementById('album-video-cover'));
+        document.getElementById('page-album')?.classList.remove('has-video-art');
         titleEl.innerHTML = '<div class="skeleton" style="height: 48px; width: 300px; max-width: 90%;"></div>';
         metaEl.innerHTML = '<div class="skeleton" style="height: 16px; width: 200px; max-width: 80%;"></div>';
         prodEl.innerHTML = '<div class="skeleton" style="height: 16px; width: 200px; max-width: 80%;"></div>';
@@ -578,6 +802,9 @@ export class UIRenderer {
             } else {
                 this.resetVibrantColor();
             }
+
+            this.applyAlbumAccent(album, document.getElementById('page-album'), coverUrl);
+            this.playAlbumAnimatedArtwork(album);
 
             const explicitBadge = hasExplicitContent(album) ? this.createExplicitBadge() : '';
             titleEl.innerHTML = `${album.title} ${explicitBadge}`;
@@ -713,7 +940,25 @@ export class UIRenderer {
         `;
 
         try {
-            const { playlist, tracks } = await this.api.getPlaylist(playlistId);
+            let playlist, tracks;
+            if (String(playlistId).startsWith(LIBRARY_PLAYLIST_PREFIX)) {
+                const store = new LibraryStore();
+                const lib = store.getPlaylist(playlistId);
+                if (!lib) throw new Error('Library playlist not found');
+                const firstCover = lib.tracks.find(t => t.album?.cover)?.album?.cover || null;
+                playlist = {
+                    title: lib.name,
+                    uuid: lib.id,
+                    id: lib.id,
+                    numberOfTracks: lib.tracks.length,
+                    description: 'Library playlist',
+                    squareImage: firstCover,
+                    image: firstCover
+                };
+                tracks = lib.tracks;
+            } else {
+                ({ playlist, tracks } = await this.api.getPlaylist(playlistId));
+            }
 
             const imageId = playlist.squareImage || playlist.image;
             imageEl.src = this.api.getCoverUrl(imageId, '1080');

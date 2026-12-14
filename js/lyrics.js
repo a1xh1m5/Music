@@ -1,5 +1,76 @@
 //js/lyrics.js
 import { getTrackTitle, getTrackArtists, SVG_DOWNLOAD, SVG_CLOSE } from './utils.js';
+import { parseTtmlToLyricLines, lrcToLyricLines, lyricLinesToLrc, lyricLinesToPlainText } from './amll-lyrics.js';
+
+// lrc.red identifies songs by ISRC. Search by title+artist when the
+// track has no ISRC, then fetch its TTML (word-timed where available).
+async function fetchLrcRedLyrics(track) {
+    const normalize = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+    const title = getTrackTitle(track, { fallback: '' });
+    const artist = getTrackArtists(track, { fallback: '' });
+    let isrc = track.isrc || null;
+
+    if (!isrc && (title || artist)) {
+        try {
+            const query = encodeURIComponent(`${title} ${artist}`.trim());
+            const response = await fetch(`https://lrc.red/search.json?q=${query}`);
+            if (response.ok) {
+                const data = await response.json();
+                const hits = data?.hits || [];
+                const wantedTitle = normalize(title);
+                const best = hits.find(hit =>
+                    normalize(hit.title) === wantedTitle &&
+                    (!track.duration || Math.abs((hit.duration || 0) - track.duration) <= 3.5)
+                ) || hits.find(hit =>
+                    (!track.duration || Math.abs((hit.duration || 0) - track.duration) <= 3.5)
+                ) || hits[0];
+                if (best?.isrc) isrc = best.isrc;
+            }
+        } catch {}
+    }
+
+    if (!isrc) return null;
+
+    try {
+        const ttmlResponse = await fetch(`https://lrc.red/s/${encodeURIComponent(isrc)}.ttml`);
+        if (ttmlResponse.ok) {
+            const ttmlText = await ttmlResponse.text();
+            const lines = parseTtmlToLyricLines(ttmlText);
+            if (lines.length) {
+                return {
+                    lines,
+                    lyrics: lyricLinesToPlainText(lines),
+                    subtitles: lyricLinesToLrc(lines),
+                    lrcText: lyricLinesToLrc(lines),
+                    lyricsProvider: 'lrc.red',
+                    source: 'lrc.red',
+                    isrc
+                };
+            }
+        }
+    } catch {}
+
+    try {
+        const lrcResponse = await fetch(`https://lrc.red/s/${encodeURIComponent(isrc)}.lrc`);
+        if (lrcResponse.ok) {
+            const lrcText = await lrcResponse.text();
+            const lines = lrcToLyricLines(lrcText);
+            if (lines.length || lrcText.trim()) {
+                return {
+                    lines,
+                    lyrics: lyricLinesToPlainText(lines) || lrcText,
+                    subtitles: lrcText,
+                    lrcText,
+                    lyricsProvider: 'lrc.red',
+                    source: 'lrc.red',
+                    isrc
+                };
+            }
+        }
+    } catch {}
+
+    return null;
+}
 
 export class LyricsManager {
     constructor(api) {
@@ -19,28 +90,45 @@ export class LyricsManager {
         }
 
         const isDeezer = track?.source === 'deezer' || String(trackId).startsWith('deezer:');
+        const finish = (lyricsData) => {
+            if (lyricsData) {
+                if (!lyricsData.lines && lyricsData.subtitles) {
+                    lyricsData.lines = lrcToLyricLines(lyricsData.subtitles);
+                }
+                if (!lyricsData.lrcText) {
+                    lyricsData.lrcText = lyricsData.subtitles || (lyricsData.lines ? lyricLinesToLrc(lyricsData.lines) : null);
+                }
+                this.lyricsCache.set(cacheKey, lyricsData);
+            }
+            return lyricsData;
+        };
 
-        // Deezer tracks have no TIDAL id for the Hi-Fi lyrics endpoint;
-        // LRCLIB (matched by title/artist/album/duration) serves both.
-        if (!isDeezer && trackId !== null && trackId !== undefined) {
+        // 1) lrc.red (ISRC-keyed TTML/LRC) - best synced/word-timed source
+        if (track) {
+            const fromLrcRed = await fetchLrcRedLyrics(track).catch(() => null);
+            if (fromLrcRed) return finish(fromLrcRed);
+        }
+
+        // 2) TIDAL lyrics via the Hi-Fi instance (numeric TIDAL ids only)
+        if (!isDeezer && trackId !== null && trackId !== undefined && !String(trackId).includes(':')) {
             try {
                 const response = await this.api.fetchWithRetry(`/lyrics/?id=${trackId}`);
                 const data = await response.json();
                 const raw = Array.isArray(data) ? data[0] : (data?.data?.lyrics || data?.lyrics || data?.data || data);
                 if (raw && (raw.lyrics || raw.subtitles)) {
-                    const lyricsData = {
+                    return finish({
                         lyrics: raw.lyrics || null,
                         subtitles: raw.subtitles || null,
-                        lyricsProvider: raw.lyricsProvider || 'TIDAL'
-                    };
-                    this.lyricsCache.set(cacheKey, lyricsData);
-                    return lyricsData;
+                        lyricsProvider: raw.lyricsProvider || 'TIDAL',
+                        source: 'tidal'
+                    });
                 }
             } catch (error) {
-                console.debug('TIDAL lyrics unavailable, falling back to LRCLIB:', error);
+                console.debug('TIDAL lyrics unavailable, falling back:', error);
             }
         }
 
+        // 3) LRCLIB by metadata
         if (track) {
             try {
                 const params = new URLSearchParams({
@@ -53,13 +141,12 @@ export class LyricsManager {
                 if (response.ok) {
                     const data = await response.json();
                     if (data.syncedLyrics || data.plainLyrics) {
-                        const lyricsData = {
+                        return finish({
                             lyrics: data.plainLyrics || null,
                             subtitles: data.syncedLyrics || null,
-                            lyricsProvider: 'LRCLIB'
-                        };
-                        this.lyricsCache.set(cacheKey, lyricsData);
-                        return lyricsData;
+                            lyricsProvider: 'LRCLIB',
+                            source: 'lrclib'
+                        });
                     }
                 }
             } catch (error) {
@@ -86,7 +173,11 @@ export class LyricsManager {
     }
 
     generateLRCContent(lyricsData, track) {
-        if (!lyricsData || !lyricsData.subtitles) return null;
+        if (!lyricsData) return null;
+        const body = lyricsData.lrcText
+            || lyricsData.subtitles
+            || (lyricsData.lines ? lyricLinesToLrc(lyricsData.lines) : null);
+        if (!body) return null;
 
         const trackTitle = getTrackTitle(track);
         const trackArtist = getTrackArtists(track);
@@ -96,7 +187,7 @@ export class LyricsManager {
         lrc += `[al:${track.album?.title || 'Unknown Album'}]\n`;
         lrc += `[by:${lyricsData.lyricsProvider || 'Unknown'}]\n`;
         lrc += '\n';
-        lrc += lyricsData.subtitles;
+        lrc += body;
 
         return lrc;
     }

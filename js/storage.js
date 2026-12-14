@@ -404,9 +404,10 @@ export const nowPlayingSettings = {
 
     getMode() {
         try {
-            return localStorage.getItem(this.STORAGE_KEY) || 'cover';
+            // Default: clicking the artwork opens the full-screen player
+            return localStorage.getItem(this.STORAGE_KEY) || 'fullscreen';
         } catch (e) {
-            return 'cover';
+            return 'fullscreen';
         }
     },
 

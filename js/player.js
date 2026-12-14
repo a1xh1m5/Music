@@ -251,6 +251,7 @@ export class Player {
         }
         if (qualityEl) {
             const qualityLabels = {
+                DOLBY_ATMOS: 'Atmos',
                 HI_RES_LOSSLESS: 'Hi-Res',
                 LOSSLESS: 'Lossless',
                 HIGH: 'AAC 320',
@@ -291,7 +292,9 @@ export class Player {
             if (this.preloadCache.has(track.id)) {
                 descriptor = this.preloadCache.get(track.id);
             } else {
-                descriptor = await this.api.resolvePlayback(track, this.quality);
+                const resolveOptions = this._forceSource ? { onlySource: this._forceSource } : {};
+                this._forceSource = null;
+                descriptor = await this.api.resolvePlayback(track, this.quality, resolveOptions);
             }
 
             await this._playDescriptor(descriptor, track);
@@ -323,6 +326,19 @@ export class Player {
             document.querySelector('.now-playing-bar .title').textContent = `Error: ${trackTitle}`;
             document.querySelector('.now-playing-bar .artist').textContent = error.message || 'Could not load track';
         }
+    }
+
+    playTrackObject(track, options = {}) {
+        if (!track) return;
+        this._forceSource = options.onlySource || null;
+        this.queue = [track];
+        this.shuffledQueue = [track];
+        this.originalQueueBeforeShuffle = [track];
+        this.shuffleActive = false;
+        this.currentQueueIndex = 0;
+        this.preloadCache.delete(track.id);
+        this.saveQueueState();
+        this.playTrackFromQueue();
     }
 
     playAtIndex(index) {

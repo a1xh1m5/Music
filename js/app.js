@@ -5,13 +5,16 @@ import { apiSettings, themeManager, nowPlayingSettings, trackListSettings } from
 import { UIRenderer } from './ui.js';
 import { Player } from './player.js';
 import { LastFMScrobbler } from './lastfm.js';
-import { LyricsManager, createLyricsPanel, showKaraokeView, showSyncedLyricsPanel, clearLyricsPanelSync } from './lyrics.js';
+import { LyricsManager } from './lyrics.js';
 import { createRouter, updateTabTitle } from './router.js';
 import { initializeSettings } from './settings.js';
 import { initializePlayerEvents, initializeTrackInteractions } from './events.js';
 import { initializeUIInteractions } from './ui-interactions.js';
 import { downloadAlbumAsZip, downloadDiscography, downloadPlaylistAsZip } from './downloads.js';
-import { debounce, SVG_PLAY } from './utils.js';
+import { debounce, SVG_PLAY, SVG_PAUSE } from './utils.js';
+import { initSidePanel } from './side-panel.js';
+import { getOrCreateAmllView } from './amll-lyrics.js';
+import { initLibrary } from './library-ui.js';
 
 function initializeCasting(audioPlayer, castBtn) {
     if (!castBtn) return;
@@ -77,7 +80,7 @@ function initializeCasting(audioPlayer, castBtn) {
     }
 }
 
-function initializeKeyboardShortcuts(player, audioPlayer, lyricsPanel) {
+function initializeKeyboardShortcuts(player, audioPlayer, { sidePanel, ui } = {}) {
     document.addEventListener('keydown', (e) => {
         if (e.target.matches('input, textarea')) return;
 
@@ -129,18 +132,12 @@ function initializeKeyboardShortcuts(player, audioPlayer, lyricsPanel) {
                 break;
             case 'escape':
                 document.getElementById('search-input')?.blur();
-                document.getElementById('queue-modal-overlay').style.display = 'none';
-                if (lyricsPanel) {
-                    lyricsPanel.classList.add('hidden');
-                    clearLyricsPanelSync(audioPlayer, lyricsPanel);
-                }
-                const karaokeView = document.getElementById('karaoke-view');
-                if (karaokeView) {
-                    karaokeView.remove();
-                }
+                sidePanel?.close();
+                ui?.closeFullscreenCover();
                 break;
             case 'l':
-                document.querySelector('.now-playing-bar .cover')?.click();
+                if (sidePanel?.isOpen() && sidePanel.getTab() === 'lyrics') sidePanel.close();
+                else sidePanel?.open('lyrics');
                 break;
         }
     });
@@ -183,17 +180,19 @@ document.addEventListener('DOMContentLoaded', async () => {
     const ui = new UIRenderer(api, player);
     const scrobbler = new LastFMScrobbler();
     const lyricsManager = new LyricsManager(api);
-    const lyricsPanel = createLyricsPanel();
 
     const currentTheme = themeManager.getTheme();
     themeManager.setTheme(currentTheme);
     trackListSettings.getMode();
 
+    const sidePanel = initSidePanel({ player, api, lyricsManager, audioPlayer });
+    initLibrary({ ui, player, api });
+
     initializeSettings(scrobbler, player, api, ui);
     initializePlayerEvents(player, audioPlayer, scrobbler);
     initializeTrackInteractions(player, api, document.querySelector('.main-content'), document.getElementById('context-menu'), lyricsManager);
     initializeUIInteractions(player, api);
-    initializeKeyboardShortcuts(player, audioPlayer, lyricsPanel);
+    initializeKeyboardShortcuts(player, audioPlayer, { sidePanel, ui });
 
     const castBtn = document.getElementById('cast-btn');
     initializeCasting(audioPlayer, castBtn);
@@ -206,71 +205,102 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         const mode = nowPlayingSettings.getMode();
 
-        if (mode === 'karaoke') {
-            lyricsPanel.classList.add('hidden');
-            clearLyricsPanelSync(audioPlayer, lyricsPanel);
-
-            const lyricsData = await lyricsManager.fetchLyrics(player.currentTrack);
-            if (lyricsData) {
-                showKaraokeView(player.currentTrack, lyricsData, audioPlayer);
-            } else {
-                alert('No lyrics available for this track');
-            }
-        } else if (mode === 'lyrics') {
-            const isHidden = lyricsPanel.classList.contains('hidden');
-            lyricsPanel.classList.toggle('hidden');
-
-            if (isHidden) {
-                const content = lyricsPanel.querySelector('.lyrics-content');
-                content.innerHTML = '<div class="lyrics-loading">Loading lyrics...</div>';
-
-                const lyricsData = await lyricsManager.fetchLyrics(player.currentTrack);
-
-                if (lyricsData) {
-                    lyricsManager.currentLyrics = lyricsData;
-                    showSyncedLyricsPanel(lyricsData, audioPlayer, lyricsPanel);
-                } else {
-                    content.innerHTML = '<div class="lyrics-error">Failed to load lyrics</div>';
-                }
-            } else {
-                // Clear sync when hiding
-                clearLyricsPanelSync(audioPlayer, lyricsPanel);
-            }
-        } else if (mode === 'cover') {
-            const overlay = document.getElementById('fullscreen-cover-overlay');
-            if (overlay && overlay.style.display === 'flex') {
-                ui.closeFullscreenCover();
-            } else {
-                const nextTrack = player.getNextTrack();
-                ui.showFullscreenCover(player.currentTrack, nextTrack);
-            }
-        } else {
-            // Default to 'album' mode - navigate to album
+        if (mode === 'lyrics') {
+            sidePanel.open('lyrics');
+        } else if (mode === 'album') {
             if (player.currentTrack.album?.id) {
                 window.location.hash = `#album/${player.currentTrack.album.id}`;
             }
+        } else {
+            // 'fullscreen' (default), 'cover' and 'karaoke' all open the
+            // full-screen player; karaoke additionally enables its lyrics.
+            await openFullscreenPlayer(mode === 'karaoke');
         }
     });
+
+    const fsOverlay = document.getElementById('fullscreen-cover-overlay');
+    const fsLyricsBtn = document.getElementById('fs-lyrics-btn');
+    const fsPlayBtn = document.getElementById('fs-play-btn');
+    const fsVolume = document.getElementById('fs-volume');
+
+    function syncFsPlayIcon() {
+        if (fsPlayBtn) fsPlayBtn.innerHTML = audioPlayer.paused ? SVG_PLAY : SVG_PAUSE;
+    }
+    audioPlayer.addEventListener('play', syncFsPlayIcon);
+    audioPlayer.addEventListener('pause', syncFsPlayIcon);
+
+    async function refreshFullscreenLyrics() {
+        const host = document.getElementById('fs-lyrics-host');
+        if (!host || !player.currentTrack) return;
+        const data = await lyricsManager.fetchLyrics(player.currentTrack);
+        if (!data) {
+            host.innerHTML = '<div class="side-lyrics-plain"><p>No lyrics available for this track.</p></div>';
+            return;
+        }
+        lyricsManager.currentLyrics = data;
+        if (data.lines?.length) {
+            try {
+                const view = await getOrCreateAmllView(host, audioPlayer);
+                view.setLines(data.lines);
+                view.start();
+                return;
+            } catch (error) {
+                console.debug('AMLL fullscreen view unavailable:', error);
+            }
+        }
+        host.innerHTML = `<div class="side-lyrics-plain">${(data.lyrics || '').split('\n').map(l => `<p>${l || '&nbsp;'}</p>`).join('')}</div>`;
+    }
+
+    async function setFullscreenLyrics(on) {
+        fsOverlay?.classList.toggle('lyrics-on', on);
+        fsLyricsBtn?.classList.toggle('active', on);
+        if (on) await refreshFullscreenLyrics();
+    }
+
+    async function openFullscreenPlayer(withLyrics = false) {
+        if (!player.currentTrack) {
+            alert('No track is currently playing');
+            return;
+        }
+        ui.showFullscreenCover(player.currentTrack, player.getNextTrack?.());
+        syncFsPlayIcon();
+        if (fsVolume) fsVolume.value = String(audioPlayer.volume);
+        if (withLyrics) {
+            await setFullscreenLyrics(true);
+        } else {
+            fsOverlay?.classList.remove('lyrics-on');
+            fsLyricsBtn?.classList.remove('active');
+        }
+    }
+    window.__yukeOpenFullscreen = openFullscreenPlayer;
+    window.__yukeRefreshFullscreenLyrics = refreshFullscreenLyrics;
 
     document.getElementById('close-fullscreen-cover-btn')?.addEventListener('click', () => {
         ui.closeFullscreenCover();
     });
 
-    document.getElementById('fullscreen-cover-image')?.addEventListener('click', () => {
-        ui.closeFullscreenCover();
+    document.getElementById('fullscreen-cover-image')?.addEventListener('click', async () => {
+        // Tapping the artwork toggles the sing-along lyrics view
+        await setFullscreenLyrics(!fsOverlay?.classList.contains('lyrics-on'));
     });
 
-    document.getElementById('close-lyrics-btn')?.addEventListener('click', (e) => {
-        e.stopPropagation();
-        lyricsPanel.classList.add('hidden');
-        clearLyricsPanelSync(audioPlayer, lyricsPanel);
+    fsLyricsBtn?.addEventListener('click', async () => {
+        await setFullscreenLyrics(!fsOverlay?.classList.contains('lyrics-on'));
     });
-
-    document.getElementById('download-lrc-btn')?.addEventListener('click', (e) => {
-        e.stopPropagation();
-        if (lyricsManager.currentLyrics && player.currentTrack) {
-            lyricsManager.downloadLRC(lyricsManager.currentLyrics, player.currentTrack);
-        }
+    fsPlayBtn?.addEventListener('click', () => player.handlePlayPause());
+    document.getElementById('fs-next-btn')?.addEventListener('click', () => document.getElementById('next-btn')?.click());
+    document.getElementById('fs-prev-btn')?.addEventListener('click', () => document.getElementById('prev-btn')?.click());
+    document.getElementById('fs-shuffle-btn')?.addEventListener('click', () => document.getElementById('shuffle-btn')?.click());
+    document.getElementById('fs-repeat-btn')?.addEventListener('click', () => document.getElementById('repeat-btn')?.click());
+    document.getElementById('fs-download-btn')?.addEventListener('click', () => document.getElementById('download-current-btn')?.click());
+    document.getElementById('fs-cast-btn')?.addEventListener('click', () => document.getElementById('cast-btn')?.click());
+    document.getElementById('fs-queue-btn')?.addEventListener('click', () => sidePanel.open('queue'));
+    fsVolume?.addEventListener('input', (e) => {
+        audioPlayer.volume = parseFloat(e.target.value);
+        try { localStorage.setItem('volume', String(audioPlayer.volume)); } catch {}
+        const fill = document.getElementById('volume-fill');
+        if (fill) fill.style.width = `${audioPlayer.volume * 100}%`;
+        document.getElementById('volume-bar')?.style.setProperty('--volume-level', `${audioPlayer.volume * 100}%`);
     });
 
     document.getElementById('download-current-btn')?.addEventListener('click', () => {
@@ -291,24 +321,12 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (currentTrackId === previousTrackId) return;
         previousTrackId = currentTrackId;
 
-        // Update lyrics panel if it's open
-        if (!lyricsPanel.classList.contains('hidden')) {
-            const mode = nowPlayingSettings.getMode();
-            if (mode === 'lyrics') {
-                const content = lyricsPanel.querySelector('.lyrics-content');
-                content.innerHTML = '<div class="lyrics-loading">Loading lyrics...</div>';
-
-                const lyricsData = await lyricsManager.fetchLyrics(player.currentTrack);
-
-                if (lyricsData) {
-                    lyricsManager.currentLyrics = lyricsData;
-                    // Clear old sync before showing new
-                    clearLyricsPanelSync(audioPlayer, lyricsPanel);
-                    showSyncedLyricsPanel(lyricsData, audioPlayer, lyricsPanel);
-                } else {
-                    content.innerHTML = '<div class="lyrics-error">No lyrics available for this track</div>';
-                }
-            }
+        // Refresh lyrics in whichever surface is open (side panel / fullscreen)
+        if (sidePanel.isOpen() && sidePanel.getTab() === 'lyrics') {
+            sidePanel.refreshLyrics(player.currentTrack);
+        }
+        if (fsOverlay && getComputedStyle(fsOverlay).display !== 'none' && fsOverlay.classList.contains('lyrics-on')) {
+            refreshFullscreenLyrics();
         }
 
         // Update Fullscreen/Enlarged Cover if it's open
