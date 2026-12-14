@@ -1,6 +1,8 @@
 //storage.js
-const DEFAULT_TIDAL_INSTANCE = 'https://tidal.alx12.dpdns.org';
-const DEFAULT_DEEZER_INSTANCE = 'https://deezer.alx12.dpdns.org';
+// No instance is shipped by default: users point these at their own
+// deployments (see Settings > Music Sources for deploy links).
+const DEFAULT_TIDAL_INSTANCE = '';
+const DEFAULT_DEEZER_INSTANCE = '';
 
 // Source configuration: which backend(s) to use and where they live.
 // - Tidal backend is a self-hosted binimum/hifi-api instance (default above,
@@ -103,7 +105,7 @@ export const apiSettings = {
             return this.defaultInstances;
         } catch (error) {
             console.error('Failed to load instances from GitHub:', error);
-            this.defaultInstances = [DEFAULT_TIDAL_INSTANCE];
+            this.defaultInstances = DEFAULT_TIDAL_INSTANCE ? [DEFAULT_TIDAL_INSTANCE] : [];
             this.instancesLoaded = true;
             return this.defaultInstances;
         }

@@ -3276,3 +3276,455 @@ input:checked + .slider::before {
         width: 100%;
     }
 }
+
+/* ── yuke. layout v2 (Apple-Music-style) ─────────────────────────────
+   Slim translucent header, sidebar nav, dense list rows instead of
+   cards, and a floating mini-player that content scrolls behind. */
+
+.app-container {
+    grid-template: "sidebar main" 1fr / 248px 1fr;
+}
+
+.main-content {
+    padding-top: 0;
+    padding-bottom: 124px; /* clear the floating player */
+}
+
+/* Sidebar (Apple Music web style: flat tonal surface, no border) */
+.sidebar {
+    background: color-mix(in srgb, var(--secondary) 42%, var(--background));
+    border-right: none;
+    padding: 1.1rem 0.75rem;
+}
+
+.sidebar-logo {
+    font-family: inherit;
+    font-size: 1.3rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    padding: 0.25rem 0.6rem 0.9rem;
+    margin-bottom: 0.4rem;
+    border-bottom: none;
+}
+
+.sidebar-logo svg {
+    width: 26px;
+    height: 26px;
+    color: var(--primary);
+}
+
+.sidebar-search {
+    margin: 0 0.25rem 0.85rem;
+}
+
+#search-form {
+    max-width: none !important;
+    flex: 1;
+}
+
+.sidebar-footer {
+    margin-top: auto;
+    padding: 0.6rem;
+    font-size: 0.78rem;
+    color: var(--muted-foreground);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.mobile-header-title {
+    display: none;
+    font-weight: 700;
+    font-size: 1.1rem;
+    letter-spacing: -0.02em;
+}
+
+.sidebar-nav .nav-item a {
+    border-radius: 10px;
+    padding: 0.5rem 0.7rem;
+    min-height: 38px;
+    font-size: 0.95rem;
+    font-weight: 500;
+    color: var(--foreground);
+}
+
+.sidebar-nav .nav-item a svg {
+    width: 21px;
+    height: 21px;
+    color: var(--muted-foreground);
+    flex-shrink: 0;
+}
+
+.sidebar-nav .nav-item a:hover {
+    background-color: color-mix(in srgb, var(--foreground) 6%, transparent);
+}
+
+.sidebar-nav .nav-item a.active {
+    background-color: color-mix(in srgb, var(--foreground) 9%, transparent);
+    color: var(--foreground);
+    font-weight: 600;
+}
+
+.sidebar-nav .nav-item a.active svg {
+    color: var(--primary);
+}
+
+/* Slim unified header: search lives in the sidebar (Apple Music web);
+   the top bar only exists on mobile (hamburger + title). */
+.main-header {
+    min-height: 56px;
+    margin: 0 calc(var(--spacing-xl) * -1) var(--spacing-md);
+    padding: 0.6rem var(--spacing-xl);
+    background: color-mix(in srgb, var(--background) 82%, transparent);
+    backdrop-filter: blur(18px) saturate(1.6);
+    -webkit-backdrop-filter: blur(18px) saturate(1.6);
+    border-bottom: 1px solid var(--border);
+}
+
+@media (min-width: 861px) {
+    .main-header {
+        display: none;
+    }
+
+    .main-content {
+        padding-top: var(--spacing-xl);
+    }
+}
+
+.section-title {
+    font-size: 1.4rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    border-left: none;
+    padding-left: 0;
+}
+
+.search-bar {
+    background: var(--input);
+    border: 1px solid transparent;
+    border-radius: 10px;
+    box-shadow: none;
+    max-width: 420px;
+    height: 38px;
+}
+
+.search-bar:focus-within {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px rgba(var(--highlight-rgb), 0.22);
+}
+
+.search-bar input {
+    font-size: 0.95rem;
+}
+
+/* Lists, not cards */
+.card-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.card {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 0.55rem 0.75rem;
+    background: transparent;
+    border: none;
+    border-radius: 12px;
+    box-shadow: none;
+    text-decoration: none;
+    color: inherit;
+}
+
+.card:hover {
+    background-color: var(--secondary);
+    transform: none;
+    box-shadow: none;
+}
+
+.card-image-wrapper {
+    width: 52px;
+    height: 52px;
+    flex-shrink: 0;
+    margin-bottom: 0;
+}
+
+.card-image {
+    width: 100%;
+    height: 100%;
+    border-radius: 8px;
+}
+
+.card-body {
+    flex: 1;
+    min-width: 0;
+}
+
+.card-subtitle {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.card-chevron {
+    color: var(--muted-foreground);
+    font-size: 1.5rem;
+    line-height: 1;
+    flex-shrink: 0;
+}
+
+.source-badge.card-badge {
+    position: static;
+    margin-left: auto;
+    flex-shrink: 0;
+}
+
+/* Track rows: three dense columns (info / album / duration) */
+.track-item-album {
+    flex: 0 1 230px;
+    min-width: 0;
+    color: var(--muted-foreground);
+    font-size: 0.9rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+@media (max-width: 1150px) {
+    .track-item-album {
+        display: none;
+    }
+}
+
+/* Detail pages: flat header, artwork + actions, then the list */
+.detail-header {
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    padding: var(--spacing-lg) 0;
+    margin-bottom: var(--spacing-md);
+}
+
+.detail-header-image,
+#playlist-detail-image {
+    border-radius: 14px;
+    box-shadow: var(--shadow-lg);
+}
+
+/* Floating mini-player (Apple Music style): content scrolls behind it */
+.now-playing-bar {
+    position: fixed;
+    left: calc(248px + 16px);
+    right: 16px;
+    bottom: 16px;
+    z-index: 2100;
+    border-radius: 28px;
+    border: 1px solid var(--border);
+    background-color: color-mix(in srgb, var(--card) 88%, transparent);
+    backdrop-filter: blur(24px) saturate(1.6);
+    -webkit-backdrop-filter: blur(24px) saturate(1.6);
+    box-shadow: var(--shadow-lg);
+    padding: 0.7rem 1.1rem;
+    min-height: 76px;
+}
+
+.now-playing-bar .details {
+    min-width: 0;
+}
+
+.np-meta {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-size: 0.72rem;
+    color: var(--muted-foreground);
+    margin-top: 0.15rem;
+    min-width: 0;
+}
+
+.np-meta .source-badge {
+    margin-left: 0;
+}
+
+.np-quality {
+    font-weight: 700;
+    color: var(--foreground);
+    white-space: nowrap;
+}
+
+.np-album {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.player-controls .buttons button {
+    border-radius: 50%;
+    transition: background-color var(--transition), color var(--transition), transform var(--transition);
+}
+
+.player-controls .buttons button:hover {
+    background-color: var(--secondary);
+    color: var(--primary);
+}
+
+.player-controls .buttons .play-pause-btn {
+    width: 44px;
+    height: 44px;
+}
+
+.player-controls .buttons .play-pause-btn:hover {
+    transform: scale(1.06);
+}
+
+/* Mobile: off-canvas sidebar (existing .is-open mechanism), compact player */
+@media (max-width: 860px) {
+    .app-container {
+        grid-template: "main" 1fr / 1fr;
+    }
+
+    .main-header {
+        margin-inline: calc(var(--spacing-md) * -1);
+        padding-inline: var(--spacing-md);
+    }
+
+    .main-content {
+        padding: var(--spacing-md);
+        padding-bottom: 124px;
+    }
+
+    .mobile-header-title {
+        display: block;
+    }
+
+    .now-playing-bar {
+        left: 10px;
+        right: 10px;
+        bottom: 10px;
+        border-radius: 24px;
+        padding: 0.6rem 0.8rem;
+    }
+
+    .now-playing-bar .track-info .details {
+        max-width: 150px;
+    }
+
+    .np-album {
+        display: none;
+    }
+}
+
+@media (max-width: 640px) {
+    .now-playing-bar .progress-container #current-time,
+    .now-playing-bar .progress-container #total-duration {
+        display: none;
+    }
+
+    .detail-header {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+}
+
+/* ── yuke. layout v3 fixes (player density at narrow widths) ── */
+.now-playing-bar {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+}
+
+.track-item-details {
+    min-width: 0;
+    overflow: hidden;
+}
+
+.now-playing-bar .track-info {
+    flex: 0 1 270px;
+    min-width: 180px;
+}
+
+.now-playing-bar .player-controls {
+    flex: 1 1 auto;
+    min-width: 210px;
+    padding: 0 6px;
+}
+
+.now-playing-bar .volume-controls {
+    flex-shrink: 0;
+}
+
+.now-playing-bar .details .title,
+.now-playing-bar .details .artist {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.np-meta {
+    flex-wrap: nowrap;
+    overflow: hidden;
+}
+
+.track-item-info {
+    flex: 1;
+    min-width: 0;
+}
+
+.track-item-details .title {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    overflow: hidden;
+}
+
+.track-title-text {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+}
+
+.track-item-details .title .source-badge,
+.track-item-details .title .explicit-badge {
+    flex-shrink: 0;
+    margin-left: 0;
+}
+
+@media (max-width: 1150px) {
+    #volume-bar {
+        display: none;
+    }
+}
+
+@media (max-width: 860px) {
+    .now-playing-bar .track-info {
+        flex-basis: 170px;
+        min-width: 130px;
+    }
+
+    .now-playing-bar .player-controls {
+        min-width: 170px;
+    }
+}
+
+@media (max-width: 640px) {
+    .now-playing-bar .track-info {
+        flex-basis: 120px;
+        min-width: 104px;
+    }
+
+    .now-playing-bar .cover {
+        width: 46px;
+        height: 46px;
+    }
+
+    #shuffle-btn,
+    #repeat-btn {
+        display: none;
+    }
+
+    .np-quality {
+        display: none;
+    }
+}

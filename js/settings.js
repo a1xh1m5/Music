@@ -251,11 +251,15 @@ export function initializeSettings(scrobbler, player, api, ui) {
             'deezer': 'Deezer only'
         };
         sourceStatusEl.textContent = 'Checking…';
+        const earlyLabel = document.getElementById('sidebar-source-label');
+        if (earlyLabel) earlyLabel.textContent = modeLabels[sourceSettings.getMode()];
         const [tidalStatus, deezerStatus] = await Promise.all([
             probeSource('TIDAL', sourceSettings.getTidalBase(), '/'),
             probeSource('Deezer', sourceSettings.getDeezerBase(), '/healthz')
         ]);
         sourceStatusEl.textContent = `${modeLabels[sourceSettings.getMode()]} · ${tidalStatus} · ${deezerStatus}`;
+        const sidebarLabel = document.getElementById('sidebar-source-label');
+        if (sidebarLabel) sidebarLabel.textContent = modeLabels[sourceSettings.getMode()];
     }
 
     async function onSourcesChanged() {

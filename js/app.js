@@ -587,7 +587,7 @@ function showUpdateNotification() {
     notification.innerHTML = `
         <div>
             <strong>Update Available</strong>
-            <p>A new version of Monochrome is available.</p>
+            <p>A new version of yuke. is available.</p>
         </div>
         <button class="btn-secondary" onclick="window.location.reload()">Update Now</button>
     `;
@@ -601,7 +601,7 @@ function showInstallPrompt(deferredPrompt) {
     notification.className = 'install-prompt';
     notification.innerHTML = `
         <div>
-            <strong>Install Monochrome</strong>
+            <strong>Install yuke.</strong>
             <p>Install this app for a better experience.</p>
         </div>
         <div style="display: flex; gap: 0.5rem;">

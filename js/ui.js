@@ -125,13 +125,14 @@ export class UIRenderer {
                 <div class="track-item-info">
                     <div class="track-item-details">
                         <div class="title">
-                            ${trackTitle}
+                            <span class="track-title-text">${trackTitle}</span>
                             ${explicitBadge}
                             ${this.createSourceBadge(track.source)}
                         </div>
                         <div class="artist">${trackArtists}${yearDisplay}</div>
                     </div>
                 </div>
+                <div class="track-item-album" title="${track.album?.title || ''}">${track.album?.title || ''}</div>
                 <div class="track-item-duration">${formatTime(track.duration)}</div>
                 <div class="track-item-actions">
                     ${actionsHTML}
@@ -164,11 +165,13 @@ export class UIRenderer {
             <a href="#album/${album.id}" class="card">
                 <div class="card-image-wrapper">
                     <img src="${this.api.getCoverUrl(album.cover, '320')}" alt="${album.title}" class="card-image" loading="lazy">
-                    ${this.createSourceBadge(album.source).replace('class="source-badge', 'class="source-badge card-badge')}
                 </div>
-                <h3 class="card-title">${album.title} ${explicitBadge}</h3>
-                <p class="card-subtitle">${album.artist?.name ?? ''}</p>
-                <p class="card-subtitle">${yearDisplay}${typeLabel}</p>
+                <div class="card-body">
+                    <h3 class="card-title">${album.title} ${explicitBadge}</h3>
+                    <p class="card-subtitle">${album.artist?.name ?? ''}${yearDisplay ? ` • ${yearDisplay}` : ''}${typeLabel}</p>
+                </div>
+                ${this.createSourceBadge(album.source).replace('class="source-badge', 'class="source-badge card-badge')}
+                <span class="card-chevron" aria-hidden="true">›</span>
             </a>
         `;
     }
@@ -179,10 +182,13 @@ export class UIRenderer {
             <a href="#playlist/${playlist.uuid}" class="card">
                 <div class="card-image-wrapper">
                     <img src="${this.api.getCoverUrl(imageId, '320')}" alt="${playlist.title}" class="card-image" loading="lazy">
-                    ${this.createSourceBadge(playlist.source).replace('class="source-badge', 'class="source-badge card-badge')}
                 </div>
-                <h3 class="card-title">${playlist.title}</h3>
-                <p class="card-subtitle">${playlist.numberOfTracks || 0} tracks</p>
+                <div class="card-body">
+                    <h3 class="card-title">${playlist.title}</h3>
+                    <p class="card-subtitle">${playlist.numberOfTracks || 0} tracks</p>
+                </div>
+                ${this.createSourceBadge(playlist.source).replace('class="source-badge', 'class="source-badge card-badge')}
+                <span class="card-chevron" aria-hidden="true">›</span>
             </a>
         `;
     }
@@ -192,9 +198,13 @@ export class UIRenderer {
             <a href="#artist/${artist.id}" class="card artist">
                 <div class="card-image-wrapper">
                     <img src="${this.api.getArtistPictureUrl(artist.picture, '320')}" alt="${artist.name}" class="card-image" loading="lazy">
-                    ${this.createSourceBadge(artist.source).replace('class="source-badge', 'class="source-badge card-badge')}
                 </div>
-                <h3 class="card-title">${artist.name}</h3>
+                <div class="card-body">
+                    <h3 class="card-title">${artist.name}</h3>
+                    <p class="card-subtitle">Artist</p>
+                </div>
+                ${this.createSourceBadge(artist.source).replace('class="source-badge', 'class="source-badge card-badge')}
+                <span class="card-chevron" aria-hidden="true">›</span>
             </a>
         `;
     }

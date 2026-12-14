@@ -81,30 +81,29 @@ body {
 /* ── Layout: wider sidebar ────────────────────────────── */
 .app-container {
     grid-template:
-        "sidebar main" 1fr
-        "player  player" auto / 220px 1fr !important;
+        "sidebar main" 1fr / 248px 1fr !important;
 }
 
 /* ── Sidebar ──────────────────────────────────────────── */
 .sidebar {
-    background: rgba(253,248,243,0.88) !important;
+    background: color-mix(in srgb, var(--secondary) 42%, var(--background)) !important;
     backdrop-filter: blur(24px) saturate(1.5) !important;
     -webkit-backdrop-filter: blur(24px) saturate(1.5) !important;
-    border-right: 1px solid var(--border) !important;
-    padding: 1.75rem 1.25rem !important;
-    gap: 2.5rem !important;
+    border-right: none !important;
+    padding: 1.1rem 0.75rem !important;
+    gap: 2rem !important;
 }
 
 .sidebar-logo {
-    font-family: 'Lora', Georgia, serif !important;
-    font-style: italic !important;
-    font-size: 1.5rem !important;
-    font-weight: 500 !important;
-    letter-spacing: -0.01em !important;
+    font-family: inherit !important;
+    font-style: normal !important;
+    font-size: 1.3rem !important;
+    font-weight: 700 !important;
+    letter-spacing: -0.02em !important;
     color: var(--foreground) !important;
-    padding-bottom: 0.5rem !important;
-    border-bottom: 1px solid var(--border) !important;
-    margin-bottom: 0.5rem !important;
+    padding-bottom: 0.9rem !important;
+    border-bottom: none !important;
+    margin-bottom: 0.4rem !important;
 }
 
 .sidebar-logo svg {
@@ -122,16 +121,18 @@ body {
 }
 
 .sidebar-nav .nav-item a:hover {
-    background: linear-gradient(135deg, rgba(253,232,232,0.7), rgba(248,232,248,0.7)) !important;
+    background: color-mix(in srgb, var(--foreground) 6%, transparent) !important;
     color: var(--foreground) !important;
-    transform: translateX(4px) !important;
 }
 
 .sidebar-nav .nav-item a.active {
-    background: linear-gradient(135deg, #fde8e8, #f8e8f8) !important;
+    background: color-mix(in srgb, var(--foreground) 9%, transparent) !important;
+    color: var(--foreground) !important;
+    font-weight: 600 !important;
+}
+
+.sidebar-nav .nav-item a.active svg {
     color: var(--primary) !important;
-    font-weight: 700 !important;
-    box-shadow: var(--shadow-sm) !important;
 }
 
 .sidebar-nav .nav-item a svg {
@@ -147,12 +148,12 @@ body {
 
 /* ── Main header ──────────────────────────────────────── */
 .main-header {
-    background: rgba(253,248,243,0.8) !important;
-    backdrop-filter: blur(16px) !important;
-    -webkit-backdrop-filter: blur(16px) !important;
+    background: color-mix(in srgb, var(--background) 82%, transparent) !important;
+    backdrop-filter: blur(18px) saturate(1.6) !important;
+    -webkit-backdrop-filter: blur(18px) saturate(1.6) !important;
     border-bottom: 1px solid var(--border) !important;
-    padding: 0.875rem var(--spacing-xl) !important;
-    margin-bottom: 0 !important;
+    padding: 0.6rem var(--spacing-xl) !important;
+    margin: 0 calc(var(--spacing-xl) * -1) var(--spacing-md) !important;
     position: sticky !important;
     top: 0 !important;
     z-index: 100 !important;
@@ -160,11 +161,11 @@ body {
 
 /* ── Search bar ───────────────────────────────────────── */
 .search-bar {
-    background: white !important;
-    border: 1.5px solid var(--border) !important;
-    border-radius: 99px !important;
-    box-shadow: var(--shadow-sm) !important;
-    max-width: 500px !important;
+    background: var(--input) !important;
+    border: 1px solid transparent !important;
+    border-radius: 10px !important;
+    box-shadow: none !important;
+    max-width: 420px !important;
 }
 
 .search-bar:focus-within {
@@ -192,30 +193,29 @@ body {
 
 /* ── Section titles ───────────────────────────────────── */
 .section-title {
-    font-family: 'Lora', Georgia, serif !important;
-    font-style: italic !important;
-    font-weight: 500 !important;
-    font-size: 1.6rem !important;
-    letter-spacing: -0.01em !important;
+    font-family: inherit !important;
+    font-style: normal !important;
+    font-weight: 700 !important;
+    font-size: 1.35rem !important;
+    letter-spacing: -0.02em !important;
     color: var(--foreground) !important;
-    padding-left: 0.875rem !important;
-    border-left: 3px solid var(--primary) !important;
-    margin-bottom: var(--spacing-lg) !important;
+    padding-left: 0 !important;
+    border-left: none !important;
+    margin-bottom: var(--spacing-md) !important;
 }
 
 /* ── Cards ────────────────────────────────────────────── */
+/* Cards are list rows now (see ui.js templates + styles.css layout) */
 .card {
-    background: rgba(255,252,249,0.92) !important;
-    border: 1px solid var(--border) !important;
-    border-radius: 16px !important;
-    box-shadow: var(--shadow-sm) !important;
-    transition: transform 0.25s var(--spring), box-shadow 0.25s !important;
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
 }
 
 .card:hover {
-    background: white !important;
-    transform: translateY(-5px) scale(1.015) !important;
-    box-shadow: var(--shadow-md) !important;
+    background: var(--secondary) !important;
+    transform: none !important;
+    box-shadow: none !important;
 }
 
 .card-image {
@@ -257,8 +257,8 @@ body {
 }
 
 .track-item:hover {
-    background: linear-gradient(135deg, #fdf3f2, #faf3fd) !important;
-    transform: translateX(3px) !important;
+    background: var(--secondary) !important;
+    transform: none !important;
 }
 
 .track-item.playing {
@@ -302,12 +302,11 @@ body {
 /* ── Detail header ────────────────────────────────────── */
 .detail-header {
     gap: var(--spacing-xl) !important;
-    padding: var(--spacing-lg) !important;
-    margin-bottom: var(--spacing-xl) !important;
-    background: linear-gradient(135deg, rgba(253,232,232,0.4), rgba(232,232,248,0.3)) !important;
-    border-radius: 20px !important;
-    border: 1px solid var(--border) !important;
-    backdrop-filter: blur(8px) !important;
+    padding: var(--spacing-lg) 0 !important;
+    margin-bottom: var(--spacing-md) !important;
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
 }
 
 .detail-header-image,
@@ -355,10 +354,10 @@ body {
 
 /* ── Buttons ──────────────────────────────────────────── */
 .btn-primary {
-    font-family: 'Nunito', sans-serif !important;
-    background: linear-gradient(135deg, #e8827a, #d4707a) !important;
+    font-family: inherit !important;
+    background: var(--primary) !important;
     border: none !important;
-    color: white !important;
+    color: var(--primary-foreground) !important;
     border-radius: 99px !important;
     font-weight: 700 !important;
     box-shadow: 0 4px 18px color-mix(in srgb, var(--primary) 30%, transparent) !important;
@@ -366,7 +365,7 @@ body {
 }
 
 .btn-primary:hover {
-    transform: translateY(-2px) scale(1.03) !important;
+    transform: scale(1.02) !important;
     box-shadow: 0 8px 28px color-mix(in srgb, var(--primary) 42%, transparent) !important;
 }
 
@@ -375,20 +374,18 @@ body {
 }
 
 .btn-secondary {
-    font-family: 'Nunito', sans-serif !important;
-    background: white !important;
-    border: 1.5px solid var(--border) !important;
-    color: var(--muted-foreground) !important;
-    border-radius: 10px !important;
+    font-family: inherit !important;
+    background: var(--card) !important;
+    border: 1px solid var(--border) !important;
+    color: var(--foreground) !important;
+    border-radius: 99px !important;
     font-weight: 600 !important;
-    box-shadow: var(--shadow-sm) !important;
 }
 
 .btn-secondary:hover {
-    border-color: var(--primary) !important;
-    color: var(--primary) !important;
-    background: white !important;
-    transform: translateY(-1px) !important;
+    border-color: var(--muted-foreground) !important;
+    color: var(--foreground) !important;
+    background: var(--secondary) !important;
 }
 
 /* ── Search tabs ──────────────────────────────────────── */
@@ -422,12 +419,13 @@ body {
 
 /* ── Player bar ───────────────────────────────────────── */
 .now-playing-bar {
-    background: rgba(253,248,243,0.95) !important;
-    backdrop-filter: blur(28px) saturate(1.8) !important;
-    -webkit-backdrop-filter: blur(28px) saturate(1.8) !important;
-    border-top: 1px solid var(--border) !important;
-    box-shadow: 0 -4px 32px rgba(61,53,48,0.08) !important;
-    padding: 0.875rem var(--spacing-lg) !important;
+    background: color-mix(in srgb, var(--card) 88%, transparent) !important;
+    backdrop-filter: blur(24px) saturate(1.6) !important;
+    -webkit-backdrop-filter: blur(24px) saturate(1.6) !important;
+    border: 1px solid var(--border) !important;
+    border-radius: 28px !important;
+    box-shadow: var(--shadow-lg) !important;
+    padding: 0.7rem 1.1rem !important;
 }
 
 .now-playing-bar .cover {
@@ -858,29 +856,31 @@ input:checked + .slider {
 /* ── Responsive adjustments ───────────────────────────── */
 @media (max-width: 1024px) {
     .app-container {
-        grid-template-columns: 180px 1fr !important;
+        grid-template-columns: 216px 1fr !important;
     }
 }
 
 @media (max-width: 768px) {
     .app-container {
         grid-template:
-            "header" auto
-            "main"   1fr
-            "player" auto / 1fr !important;
+            "main" 1fr / 1fr !important;
     }
 
     .sidebar {
-        width: 260px !important;
+        width: 264px !important;
+    }
+
+    .main-header {
+        margin-inline: calc(var(--spacing-md) * -1) !important;
+        padding-inline: var(--spacing-md) !important;
     }
 
     .section-title {
-        font-size: 1.35rem !important;
+        font-size: 1.2rem !important;
     }
 
     .detail-header {
-        padding: var(--spacing-md) !important;
-        border-radius: 16px !important;
+        padding: var(--spacing-md) 0 !important;
     }
 }
 }

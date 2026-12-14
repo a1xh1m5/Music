@@ -6,6 +6,7 @@ import {
     isDeezerId, deezerRawId, searchDeezer, getDeezerAlbum, getDeezerArtist,
     getDeezerPlaylist, getDeezerTrackDetail, findDeezerStreamUrl
 } from './deezer.js';
+import { decryptDeezerStreamUrlToBlob } from './deezer-decrypt.js';
 
 export const DASH_MANIFEST_UNAVAILABLE_CODE = 'DASH_MANIFEST_UNAVAILABLE';
 
@@ -838,7 +839,7 @@ export class LosslessAPI {
         };
     }
 
-    async _resolveTidalFromMeta(meta, quality) {
+    async _findTidalCandidate(meta) {
         let candidate = null;
         if (meta.isrc) {
             try {
@@ -855,9 +856,135 @@ export class LosslessAPI {
                 || results.items[0]
                 || null;
         }
+        return candidate;
+    }
+
+    async _resolveTidalFromMeta(meta, quality) {
+        const candidate = await this._findTidalCandidate(meta);
         if (!candidate) return null;
         const lookup = await this._getTrackTidal(candidate.id, quality);
         return this._isPlayableTidalLookup(lookup) ? lookup : null;
+    }
+
+    // TIDAL adaptive manifests via /trackManifests/ (binimum/hifi-api):
+    // returns a DASH (.mpd) URI to be played with Shaka Player. Handles
+    // the 202 playback-queue response by polling statusUrl.
+    async _getTrackManifestsUri(tidalId, quality = 'LOSSLESS') {
+        const formatsByQuality = {
+            HI_RES_LOSSLESS: ['FLAC_HIRES', 'FLAC'],
+            LOSSLESS: ['FLAC'],
+            HIGH: ['AACLC', 'HEAACV1'],
+            LOW: ['HEAACV1']
+        };
+        const formats = formatsByQuality[quality] || formatsByQuality.LOSSLESS;
+        const params = formats.map(f => `formats=${encodeURIComponent(f)}`).join('&');
+        const path = `/trackManifests/?id=${tidalId}&${params}&adaptive=false&manifestType=MPEG_DASH&uriScheme=HTTPS&usage=PLAYBACK`;
+
+        const response = await this.fetchWithRetry(path);
+        let json = await response.json();
+
+        if (json?.status === 'pending' && json?.statusUrl) {
+            const bases = await this.settings.getInstances();
+            const base = (bases[0] || '').replace(/\/+$/, '');
+            if (!base) throw new Error('No TIDAL instance configured');
+            for (let attempt = 0; attempt < 30; attempt++) {
+                await delay(1000);
+                const pollResponse = await fetch(`${base}${json.statusUrl}`);
+                if (!pollResponse.ok) continue;
+                const pollJson = await pollResponse.json();
+                if (pollJson?.status === 'pending') continue;
+                if (pollJson?.status === 'failed' || pollJson?.status === 'cancelled') {
+                    throw new Error(`Playback request ${pollJson.status}`);
+                }
+                json = pollJson;
+                break;
+            }
+        }
+
+        const uri = json?.data?.data?.attributes?.uri || json?.data?.attributes?.uri;
+        if (!uri) throw new Error('Track manifest URI not returned by instance');
+        return uri;
+    }
+
+    async _descriptorTidal(trackObj, id, quality) {
+        let tidalId = null;
+        if (trackObj?.source !== 'deezer' && id && !isDeezerId(id)) {
+            tidalId = id;
+        } else if (trackObj) {
+            const candidate = await this._findTidalCandidate(this._metaFromTrack(trackObj));
+            tidalId = candidate?.id || null;
+        }
+        if (!tidalId) throw new Error('Could not resolve TIDAL track');
+
+        try {
+            const uri = await this._getTrackManifestsUri(tidalId, quality);
+            return { kind: 'dash', url: uri, mimeType: 'application/dash+xml', source: 'tidal' };
+        } catch (error) {
+            if (error?.name === 'AbortError') throw error;
+            // Legacy fallback: /track/ lookup (BTS direct URL or DASH
+            // segments concatenated to a blob by _lookupToStreamUrl).
+            let lookup = await this._getTrackTidal(tidalId, quality);
+            if (!this._isPlayableTidalLookup(lookup)) {
+                for (const fallbackQuality of ['HIGH', 'LOW']) {
+                    try {
+                        const downgraded = await this._getTrackTidal(tidalId, fallbackQuality);
+                        if (this._isPlayableTidalLookup(downgraded)) { lookup = downgraded; break; }
+                    } catch {}
+                }
+            }
+            const url = await this._lookupToStreamUrl(lookup);
+            if (!url) throw error;
+            return { kind: 'direct', url, source: 'tidal' };
+        }
+    }
+
+    async _descriptorDeezer(trackObj, id) {
+        const base = sourceSettings.getDeezerBase();
+        if (!base) throw new Error('Deezer is not configured');
+
+        let streamUrl = null;
+        let rawId = null;
+        if (trackObj?.source === 'deezer' || isDeezerId(id)) {
+            rawId = deezerRawId(id);
+            const detail = await getDeezerTrackDetail(base, rawId);
+            streamUrl = detail.streamUrl;
+        } else if (trackObj) {
+            const found = await findDeezerStreamUrl(base, this._metaFromTrack(trackObj));
+            streamUrl = found?.streamUrl || null;
+            rawId = found?.track ? deezerRawId(found.track.id) : null;
+        }
+        if (!streamUrl || !rawId) throw new Error('Deezer streamUrl unavailable');
+
+        // The returned streamUrl points at Blowfish-encrypted CDN bytes;
+        // fetch and decrypt them in the browser (never via /streamz/).
+        const blobUrl = await decryptDeezerStreamUrlToBlob(streamUrl, rawId);
+        return { kind: 'direct', url: blobUrl, source: 'deezer' };
+    }
+
+    // Resolve a playable descriptor for a track:
+    // { kind: 'dash'|'hls'|'direct', url, mimeType?, source }
+    // Sources are tried in the configured order (options.onlySource to
+    // force one); the first that resolves wins.
+    async resolvePlayback(trackOrId, quality = 'LOSSLESS', options = {}) {
+        const { trackObj, id } = this._parseTrackArg(trackOrId);
+        const effectiveTrack = trackObj || { id, source: isDeezerId(id) ? 'deezer' : 'tidal' };
+        const order = options.onlySource
+            ? [options.onlySource]
+            : this._sourceOrder();
+
+        let lastError = null;
+        for (const source of order) {
+            try {
+                const descriptor = source === 'tidal'
+                    ? await this._descriptorTidal(effectiveTrack, id, quality)
+                    : await this._descriptorDeezer(effectiveTrack, id);
+                if (descriptor?.url) return descriptor;
+            } catch (error) {
+                if (error?.name === 'AbortError') throw error;
+                lastError = error;
+            }
+        }
+        throw lastError || new Error('Could not resolve playback');
     }
 
     // Unified lookup used by player + downloads. Accepts a track id or a
@@ -938,7 +1065,12 @@ export class LosslessAPI {
             }
             if (fromSource !== 'deezer' && order.includes('deezer')) {
                 const resolved = await this._resolveDeezerFromMeta(meta);
-                if (resolved) return resolved.originalTrackUrl;
+                if (resolved?.originalTrackUrl && resolved.track) {
+                    return decryptDeezerStreamUrlToBlob(
+                        resolved.originalTrackUrl,
+                        deezerRawId(resolved.track.id)
+                    );
+                }
             }
         } catch {}
         return null;
@@ -956,9 +1088,16 @@ export class LosslessAPI {
 
         const lookup = await this.getTrack(idOrTrack, quality);
 
-        const streamUrl = await this._lookupToStreamUrl(lookup);
+        let streamUrl = await this._lookupToStreamUrl(lookup);
         if (!streamUrl) {
             throw new Error('Could not resolve stream URL');
+        }
+
+        // Deezer streamUrls are Blowfish-encrypted CDN files: decrypt
+        // them in-browser and hand back a playable blob URL instead.
+        if (lookup.source === 'deezer' && !streamUrl.startsWith('blob:')) {
+            const rawId = deezerRawId(lookup.track?.id || id);
+            streamUrl = await decryptDeezerStreamUrlToBlob(streamUrl, rawId);
         }
 
         const ttl = lookup.source === 'deezer' ? 10 * 60 * 1000 : 30 * 60 * 1000;

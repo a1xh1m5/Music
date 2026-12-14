@@ -75,6 +75,9 @@ export function initializePlayerEvents(player, audioPlayer, scrobbler) {
     });
 
     playPauseBtn.addEventListener('click', () => player.handlePlayPause());
+    document.getElementById('lyrics-btn')?.addEventListener('click', () => {
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'l', bubbles: true }));
+    });
     nextBtn.addEventListener('click', () => player.playNext());
     prevBtn.addEventListener('click', () => player.playPrev());
 

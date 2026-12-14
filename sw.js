@@ -1,8 +1,8 @@
 //sw.js
 // Bump CACHE_NAME whenever cached assets change (theme/icon renames included),
 // otherwise returning visitors keep being served the old cached shell.
-const CACHE_NAME = 'yuke-v5';
-const IMAGE_CACHE_NAME = 'yuke-images-v1';
+const CACHE_NAME = 'yuke-v8';
+const IMAGE_CACHE_NAME = 'yuke-images-v2';
 // Relative URLs: resolved against the service worker scope, so this also
 // works when deployed under a subpath (e.g. /Music/ on GitHub Pages), where
 // root-absolute paths would 404 and fail the whole install.
@@ -25,6 +25,8 @@ const urlsToCache = [
     './js/lastfm.js',
     './js/lyrics.js',
     './js/downloads.js',
+    './js/deezer.js',
+    './js/deezer-decrypt.js',
     './manifest.json',
     './assets/logo.svg',
     './assets/appicon.png'

@@ -16,6 +16,8 @@ export class Player {
         this.preloadCache = new Map();
         this.preloadAbortController = null;
         this.currentTrack = null;
+        this.shakaPlayer = null;
+        this.shakaAttached = false;
 
         this.loadQueueState();
         this.setupMediaSession();
@@ -53,6 +55,7 @@ export class Player {
                 if (titleEl) titleEl.textContent = trackTitle;
                 if (artistEl) artistEl.textContent = trackArtists;
                 document.title = `${trackTitle} • ${track.artist?.name || 'Unknown'}`;
+                this._updateNowPlayingMeta(track);
 
                 this.updatePlayingTrackIndicator();
                 this.updateMediaSession(track);
@@ -136,19 +139,23 @@ export class Player {
 
         for (const { track } of tracksToPreload) {
             if (this.preloadCache.has(track.id)) continue;
+            // Deezer playback decrypts the whole file in-browser; don't
+            // pre-download it during the current track.
+            if (track.source === 'deezer') continue;
             const trackTitle = getTrackTitle(track);
             try {
-                const streamUrl = await this.api.getStreamUrl(track, this.quality);
+                const descriptor = await this.api.resolvePlayback(track, this.quality);
 
                 if (this.preloadAbortController.signal.aborted) break;
 
-                this.preloadCache.set(track.id, streamUrl);
-                
-                // Warm connection/cache
-                fetch(streamUrl, { method: 'HEAD', signal: this.preloadAbortController.signal }).catch(() => {});
+                this.preloadCache.set(track.id, descriptor);
+
+                if (descriptor.kind === 'direct' && /^https?:\/\//.test(descriptor.url)) {
+                    fetch(descriptor.url, { method: 'HEAD', signal: this.preloadAbortController.signal }).catch(() => {});
+                }
             } catch (error) {
                 if (error.name !== 'AbortError') {
-                    console.debug('Failed to get stream URL for preload:', trackTitle);
+                    console.debug('Failed to resolve playback for preload:', trackTitle);
                 }
             }
         }
@@ -170,6 +177,89 @@ export class Player {
             img.hidden = true;
             img.removeAttribute('src');
             wrap.classList.remove('has-art');
+        }
+    }
+
+    _ensureShaka() {
+        if (this.shakaPlayer) return this.shakaPlayer;
+        const shaka = window.shaka;
+        if (!shaka || !shaka.Player.isBrowserSupported()) return null;
+        this.shakaPlayer = new shaka.Player();
+        this.shakaPlayer.configure({
+            streaming: {
+                bufferingGoal: 30,
+                rebufferingGoal: 5,
+                bufferBehind: 30
+            }
+        });
+        this.shakaPlayer.addEventListener('error', (event) => {
+            console.debug('Shaka playback error:', event.detail?.message || event.detail?.code);
+        });
+        return this.shakaPlayer;
+    }
+
+    async _detachShaka() {
+        if (this.shakaAttached && this.shakaPlayer) {
+            try { await this.shakaPlayer.unload(); } catch {}
+            try { await this.shakaPlayer.detach(); } catch {}
+            this.shakaAttached = false;
+        }
+    }
+
+    // Play a resolved descriptor: DASH/HLS goes through Shaka Player,
+    // direct URLs (incl. decrypted Deezer blobs) go straight to <audio>.
+    async _playDescriptor(descriptor, track) {
+        if (descriptor.kind === 'dash' || descriptor.kind === 'hls') {
+            const shakaPlayer = this._ensureShaka();
+            if (shakaPlayer) {
+                if (!this.shakaAttached) {
+                    await shakaPlayer.attach(this.audio);
+                    this.shakaAttached = true;
+                }
+                await shakaPlayer.load(descriptor.url);
+                await this.audio.play();
+                return;
+            }
+            // No Shaka available: fall back to the legacy direct stream
+            // (BTS URL or concatenated DASH segments as a blob).
+            const streamUrl = await this.api.getStreamUrl(track, this.quality);
+            await this._detachShaka();
+            this.audio.src = streamUrl;
+            await this.audio.play();
+            return;
+        }
+
+        await this._detachShaka();
+        this.audio.src = descriptor.url;
+        await this.audio.play();
+    }
+
+    _updateNowPlayingMeta(track, sourceOverride) {
+        const sourceEl = document.getElementById('np-source');
+        const qualityEl = document.getElementById('np-quality');
+        const albumEl = document.getElementById('np-album');
+        const source = sourceOverride || track?.source;
+        if (sourceEl) {
+            if (source) {
+                sourceEl.hidden = false;
+                sourceEl.textContent = source === 'deezer' ? 'Deezer' : 'Tidal';
+                sourceEl.className = `source-badge ${source}`;
+            } else {
+                sourceEl.hidden = true;
+                sourceEl.textContent = '';
+            }
+        }
+        if (qualityEl) {
+            const qualityLabels = {
+                HI_RES_LOSSLESS: 'Hi-Res',
+                LOSSLESS: 'Lossless',
+                HIGH: 'AAC 320',
+                LOW: 'AAC 96'
+            };
+            qualityEl.textContent = source === 'deezer' ? '' : (qualityLabels[this.quality] || this.quality || '');
+        }
+        if (albumEl) {
+            albumEl.textContent = track?.album?.title || '';
         }
     }
 
@@ -196,30 +286,33 @@ export class Player {
         this.updateMediaSession(track);
 
         try {
-            let streamUrl;
+            let descriptor;
 
             if (this.preloadCache.has(track.id)) {
-                streamUrl = this.preloadCache.get(track.id);
+                descriptor = this.preloadCache.get(track.id);
             } else {
-                streamUrl = await this.api.getStreamUrl(track, this.quality);
+                descriptor = await this.api.resolvePlayback(track, this.quality);
             }
 
-            this.audio.src = streamUrl;
-            await this.audio.play();
+            await this._playDescriptor(descriptor, track);
+            this._updateNowPlayingMeta(track, descriptor.source);
 
             this.updateMediaSessionPlaybackState();
             this.preloadNextTracks();
         } catch (error) {
-            // The resolved URL turned out to be unplayable in-browser
+            // The resolved stream turned out to be unplayable in-browser
             // (e.g. encrypted Deezer CDN bytes): try the same song on
             // the other source before giving up, once per track.
             if (!track._fallbackTried) {
                 track._fallbackTried = true;
                 try {
-                    const fallbackUrl = await this.api.resolveFallbackUrl(track, track.source, this.quality);
-                    if (fallbackUrl) {
-                        this.audio.src = fallbackUrl;
-                        await this.audio.play();
+                    const otherSource = track.source === 'deezer' ? 'tidal' : 'deezer';
+                    const fallback = await this.api.resolvePlayback(track, this.quality, { onlySource: otherSource });
+                    if (fallback) {
+                        await this._playDescriptor(fallback, track);
+                        this._updateNowPlayingMeta(track, fallback.source);
+                        document.querySelector('.now-playing-bar .title').textContent = trackTitle;
+                        document.querySelector('.now-playing-bar .artist').textContent = trackArtists;
                         this.updateMediaSessionPlaybackState();
                         this.preloadNextTracks();
                         return;

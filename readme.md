@@ -60,8 +60,8 @@ Monochrome is built with Vanilla JavaScript, HTML, and CSS. No build step is req
 
 yuke. can play from two backends, configured in **Settings → Music Sources**:
 
-- **TIDAL** — a self-hosted [binimum/hifi-api](https://github.com/binimum/hifi-api) instance (default: `https://tidal.alx12.dpdns.org`).
-- **Deezer** — a [cfw-deezer-api](https://github.com/alx12-fl/cfw-deezer-api) Cloudflare Worker (default: `https://deezer.alx12.dpdns.org`). Playback uses the `streamUrl` returned by its track endpoint directly.
+- **TIDAL** — your own self-hosted [binimum/hifi-api](https://github.com/binimum/hifi-api) instance. No instance is shipped by default; paste yours in Settings. Playback uses `/trackManifests/` DASH manifests via Shaka Player (with the legacy `/track/` manifest as fallback).
+- **Deezer** — your own [cfw-deezer-api](https://github.com/alx12-fl/cfw-deezer-api) Cloudflare Worker. Paste yours in Settings (empty = disabled). Playback uses the `streamUrl` from its track endpoint, decrypted in-browser (Blowfish chunk decryption; `/streamz/` is never used).
 
 **Source Mode** (also in Settings) chooses: TIDAL only, Deezer only, or a chain (TIDAL → Deezer or Deezer → TIDAL). In chain mode, if the first source has no search results or a track cannot be played, the same song is resolved on the other source automatically. Both base URLs are editable there (clear the Deezer URL to disable it).
 
